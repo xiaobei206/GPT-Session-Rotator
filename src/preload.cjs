@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('rotator', {
   setGithubToken: token => ipcRenderer.invoke('settings:github-token-save', token),
   clearGithubToken: () => ipcRenderer.invoke('settings:github-token-clear'),
   setAssistantCompletionMarker: marker => ipcRenderer.invoke('settings:assistant-completion-marker', marker),
+  saveApplicationPreferences: preferences => ipcRenderer.invoke('settings:application-preferences', preferences),
   onProgress: callback => {
     if (typeof callback !== 'function') return () => {};
     const listener = (_event, payload) => callback(payload);

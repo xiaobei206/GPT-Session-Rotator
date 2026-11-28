@@ -520,3 +520,13 @@ pm.cmd run dist:win on Windows, and manually test the documented triggers.
 - **Tests/commands:** not run in a local checkout during this connector-based edit. GitHub Actions is expected to run the source-manifest validation, `npm test`, `node --check`, and Windows x64 NSIS build after this push; record the actual result after inspecting that run.
 - **Build/package state:** pending the new GitHub Actions run; no local Windows installer was built.
 - **Risks/manual checks:** the in-page editing path must be checked against the current signed-in ChatGPT composer on a real Windows machine, including multiline text and minimizing immediately after Start. CI success alone does not prove this end-to-end behavior.
+
+
+## 2026-11-28 — v0.3.3 persist user-facing settings
+
+- **User-visible effect:** closing and reopening the app restores the fixed prompt, wait preset/custom minutes, Think toggle, and proxy fields for the current workspace.
+- **Root cause:** GitHub-related preferences and the assistant completion marker were persisted, but the main automation prompt and several UI controls lived only in renderer memory; proxy configuration was applied to the active session but was not restored on startup.
+- **Changes:** add validated load/save helpers that merge into the existing `settings.json`, expose a narrow IPC bridge, debounce automatic saves while editing, flush settings on blur/start/close, apply saved preferences when the UI loads, and restore the saved proxy to the workspace session. Keep GitHub Token storage on Electron safeStorage / Windows DPAPI and do not log prompt contents.
+- **Tests:** add settings-module tests for multiline prompt restoration, preserving existing GitHub settings, proxy/Think/wait persistence, and oversized prompt rejection. Add UI/IPC regression checks.
+- **Commands/build:** not run in a local checkout during this connector-based edit. GitHub Actions must provide the actual manifest, unit-test, syntax, and Windows NSIS build results.
+- **Risks/manual checks:** verify that a long multiline prompt survives save → close → reopen on Windows; confirm distinct workspaces restore different prompts; confirm saved proxy behavior and old settings migration. Prompt is stored as plain text in the local per-workspace `settings.json` (not encrypted); GitHub Token remains encrypted separately.

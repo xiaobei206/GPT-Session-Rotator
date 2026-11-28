@@ -7,9 +7,9 @@ const { analyzeConversationLimitSnapshot, createConversationLimitConfirmationSta
 const { analyzeAssistantCompletionSnapshot, createAssistantCompletionState, observeAssistantCompletion, ASSISTANT_COMPLETION_SCAN_SCRIPT, normalizeAssistantCompletionMarker } = require('./assistant-completion.cjs');
 const { fetchLatestCommit, createGithubMonitorState, observeGithubCommit, DEFAULT_GITHUB_REPOSITORY, normalizeGithubRepository, GITHUB_POLL_INTERVAL_MS, GITHUB_DEFAULT_QUIET_THRESHOLD_MS, normalizeGithubPollIntervalSeconds, normalizeGithubQuietThresholdMinutes } = require('./github-monitor.cjs');
 const { fetchActiveMainWorkflowRuns, waitForMainActionsToFinish, GITHUB_ACTIONS_STARTUP_POLL_INTERVAL_MS } = require('./github-actions-gate.cjs');
-const { loadGithubRepository, saveGithubRepository, loadGithubPollIntervalSeconds, saveGithubPollIntervalSeconds, loadGithubQuietThresholdMinutes, saveGithubQuietThresholdMinutes, loadAssistantCompletionMarker, saveAssistantCompletionMarker, normalizeGithubToken, loadGithubToken, saveGithubToken, clearGithubToken } = require('./settings.cjs');
+const { loadGithubRepository, saveGithubRepository, loadGithubPollIntervalSeconds, saveGithubPollIntervalSeconds, loadGithubQuietThresholdMinutes, saveGithubQuietThresholdMinutes, loadAssistantCompletionMarker, saveAssistantCompletionMarker, normalizeGithubToken, loadGithubToken, saveGithubToken, clearGithubToken, DEFAULT_APPLICATION_PREFERENCES, loadApplicationPreferences, saveApplicationPreferences } = require('./settings.cjs');
 
-const VERSION = '0.3.2';
+const VERSION = '0.3.3';
 const PROFILE_ID = parseProfileId(process.argv, process.env);
 const APP_DATA_PATH = app.getPath('appData');
 const DEFAULT_USER_DATA_PATH = app.getPath('userData');
@@ -45,6 +45,8 @@ let githubTokenRejected = false;
 let assistantCompletionMarker = '结束任务简报';
 let totalCycles = 0;
 let proxyConfig = { enabled: false, type: 'socks5', host: '127.0.0.1', port: '7890' };
+let applicationPreferences = { ...DEFAULT_APPLICATION_PREFERENCES };
+let proxyRestoreError = '';
 const scheduler = {
   running: false,
   prompt: '',
@@ -93,6 +95,24 @@ async function loadSettings() {
   githubTokenRejected = false;
   githubPollIntervalMs = loadGithubPollIntervalSeconds(settingsPath, { authenticated:Boolean(githubToken) }) * 1000;
   assistantCompletionMarker = loadAssistantCompletionMarker(settingsPath);
+  applicationPreferences = loadApplicationPreferences(settingsPath);
+  proxyConfig = {
+    enabled:applicationPreferences.proxyEnabled,
+    type:applicationPreferences.proxyType,
+    host:applicationPreferences.proxyHost,
+    port:applicationPreferences.proxyPort
+  };
+  try {
+    const ses = session.fromPartition(PARTITION);
+    if (proxyConfig.enabled) {
+      await ses.setProxy({ proxyRules:proxyRules(proxyConfig), proxyBypassRules:'<local>' });
+    } else {
+      await ses.setProxy({ mode:'direct' });
+    }
+    proxyRestoreError = '';
+  } catch (error) {
+    proxyRestoreError = error.message || String(error);
+  }
 }
 
 function saveSettings() {
@@ -102,6 +122,15 @@ function saveSettings() {
     return true;
   } catch {
     return false;
+  }
+}
+
+function updateApplicationPreferences(patch) {
+  try {
+    applicationPreferences = saveApplicationPreferences(settingsPath, patch);
+    return { ok:true, persisted:true, applicationPreferences };
+  } catch (error) {
+    return { ok:false, persisted:false, reason:error.message || String(error) };
   }
 }
 
@@ -627,14 +656,33 @@ function proxyRules(cfg) {
 }
 
 async function applyProxy(cfg) {
+  const normalized = {
+    enabled:cfg?.enabled === true,
+    type:cfg?.type === 'http' ? 'http' : 'socks5',
+    host:String(cfg?.host ?? '').trim(),
+    port:String(cfg?.port ?? '').trim()
+  };
   const ses = session.fromPartition(PARTITION);
-  if (cfg.enabled) {
-    await ses.setProxy({ proxyRules: proxyRules(cfg), proxyBypassRules: '<local>' });
+  if (normalized.enabled) {
+    await ses.setProxy({ proxyRules:proxyRules(normalized), proxyBypassRules:'<local>' });
   } else {
-    await ses.setProxy({ mode: 'direct' });
+    await ses.setProxy({ mode:'direct' });
   }
-  proxyConfig = { ...cfg };
+  proxyConfig = { ...normalized };
+  let persisted = false;
+  try {
+    applicationPreferences = saveApplicationPreferences(settingsPath, {
+      proxyEnabled:normalized.enabled,
+      proxyType:normalized.type,
+      proxyHost:normalized.host,
+      proxyPort:normalized.port
+    });
+    persisted = true;
+  } catch (error) {
+    emitProgress('代理设置未保存', '代理已应用，但写入本机设置失败：' + (error.message || error), 'warning', scheduler.cycle);
+  }
   if (view) await view.webContents.loadURL(CHATGPT_HOME);
+  return { ok:true, persisted, proxy:proxyConfig };
 }
 
 function createWindow() {
@@ -1204,10 +1252,7 @@ ipcMain.handle('profiles:create-and-open', async (_event, requestedName) => {
     return { ok:true, profile };
   } catch (error) { return { ok:false, reason:error.message || String(error) }; }
 });
-ipcMain.handle('browser:proxy', async (_event, cfg) => {
-  await applyProxy(cfg);
-  return { ok:true };
-});
+ipcMain.handle('browser:proxy', async (_event, cfg) => applyProxy(cfg));
 
 ipcMain.handle('browser:reload', async () => {
   if (view) await view.webContents.loadURL(CHATGPT_HOME);
@@ -1218,6 +1263,11 @@ ipcMain.handle('automation:start', async (_event, options) => {
   if (scheduler.running) return { ok:false, reason:'自动轮换已经在运行。' };
   const prompt = typeof options?.prompt === 'string' ? options.prompt.trim() : '';
   if (!prompt) return { ok:false, reason:'固定提示词不能为空。' };
+  const preferencePatch = options?.applicationPreferences && typeof options.applicationPreferences === 'object'
+    ? { ...options.applicationPreferences, prompt:typeof options.applicationPreferences.prompt === 'string' ? options.applicationPreferences.prompt : prompt }
+    : { prompt, thinkingEnabled:options?.thinkingEnabled !== false };
+  const preferenceSave = updateApplicationPreferences(preferencePatch);
+  if (!preferenceSave.ok) emitProgress('设置保存失败', '本轮仍可启动，但应用偏好未能持久化：' + preferenceSave.reason, 'warning', scheduler.cycle);
   const intervalMs = Number(options?.intervalMs);
   scheduler.prompt = prompt;
   scheduler.thinkingEnabled = options?.thinkingEnabled !== false;
@@ -1231,7 +1281,7 @@ ipcMain.handle('automation:start', async (_event, options) => {
   scheduler.pendingGithubRotation = null;
   scheduler.running = true;
   scheduler.nextRunAt = null;
-  emitProgress('启动运行', `0.3.1 固定流程：先检查 ${githubRepository}/main 是否有排队/运行中的 Actions（每${Math.round(GITHUB_ACTIONS_STARTUP_POLL_INTERVAL_MS / 1000)}秒复查，最多等待${Math.round(scheduler.intervalMs / 60000)}分钟，停止按钮可取消，超时后继续）；门禁放行后新建对话→等待30秒→展开侧边栏→Think最多3次（第一次失败刷新当前对话，等待30秒；第二次失败等待30秒；仍失败继续）→等待20秒→粘贴→等待20秒→提交→最长人工等待${Math.round(scheduler.intervalMs / 60000)}分钟（GitHub main 每${Math.round(githubPollIntervalMs / 1000)}秒检查，新提交静默满${Math.round(githubQuietThresholdMs / 60_000)}分钟可提前轮换；主内容区域红字/红框提示（包括滚动区）连续5秒确认后提前轮换；助手新回复回显“${assistantCompletionMarker || '（已关闭）'}”且生成结束后提前轮换）。`, 'success', 0);
+  emitProgress('启动运行', `0.3.3 固定流程：先检查 ${githubRepository}/main 是否有排队/运行中的 Actions（每${Math.round(GITHUB_ACTIONS_STARTUP_POLL_INTERVAL_MS / 1000)}秒复查，最多等待${Math.round(scheduler.intervalMs / 60000)}分钟，停止按钮可取消，超时后继续）；门禁放行后新建对话→等待30秒→展开侧边栏→Think最多3次（第一次失败刷新当前对话，等待30秒；第二次失败等待30秒；仍失败继续）→等待20秒→粘贴→等待20秒→提交→最长人工等待${Math.round(scheduler.intervalMs / 60000)}分钟（GitHub main 每${Math.round(githubPollIntervalMs / 1000)}秒检查，新提交静默满${Math.round(githubQuietThresholdMs / 60_000)}分钟可提前轮换；主内容区域红字/红框提示（包括滚动区）连续5秒确认后提前轮换；助手新回复回显“${assistantCompletionMarker || '（已关闭）'}”且生成结束后提前轮换）。`, 'success', 0);
   startAutomationAfterActionsGate(scheduler.githubMonitorState, scheduler.intervalMs);
   return { ok:true };
 });
@@ -1247,6 +1297,7 @@ ipcMain.handle('settings:github-poll-interval', async (_event, seconds) => updat
 ipcMain.handle('settings:github-token-save', async (_event, token) => updateGithubToken(token));
 ipcMain.handle('settings:github-token-clear', async () => removeGithubToken());
 ipcMain.handle('settings:assistant-completion-marker', async (_event, marker) => updateAssistantCompletionMarker(marker));
+ipcMain.handle('settings:application-preferences', async (_event, patch) => updateApplicationPreferences(patch));
 
 ipcMain.handle('browser:status', async () => ({
   currentProfileId:PROFILE_ID,
@@ -1254,6 +1305,7 @@ ipcMain.handle('browser:status', async () => ({
   url: view ? view.webContents.getURL() : '',
   loading: view ? view.webContents.isLoading() : false,
   proxy: proxyConfig,
+  applicationPreferences,
   automationRunning: scheduler.running,
   cycle: scheduler.cycle,
   totalCycles,
@@ -1270,6 +1322,7 @@ app.whenReady().then(async () => {
   loadStats();
   await loadSettings();
   createWindow();
+  if (proxyRestoreError) emitProgress('代理恢复失败', '已恢复保存的代理配置，但本次启动应用代理失败：' + proxyRestoreError, 'warning', 0);
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

@@ -11,6 +11,7 @@ const css = fs.readFileSync(path.join(root, 'src', 'style.css'), 'utf8');
 const renderer = fs.readFileSync(path.join(root, 'src', 'renderer.js'), 'utf8');
 const main = fs.readFileSync(path.join(root, 'src', 'main.cjs'), 'utf8');
 const preload = fs.readFileSync(path.join(root, 'src', 'preload.cjs'), 'utf8');
+const settings = fs.readFileSync(path.join(root, 'src', 'settings.cjs'), 'utf8');
 
 test('start/stop controls stay outside the independently scrollable settings region', () => {
   const toolbarStart = html.indexOf('<div class="controls-toolbar">');
@@ -77,4 +78,21 @@ test('ChatGPT automation avoids foreground keyboard injection and supports minim
   assert.match(html, /后台运行/);
   assert.match(html, /可最小化窗口/);
   assert.match(html, /关闭主窗口会退出当前工作区/);
+});
+
+
+test('editable preferences are saved locally and restored when the app reopens', () => {
+  assert.match(settings, /function loadApplicationPreferences\(settingsPath\)/);
+  assert.match(settings, /function saveApplicationPreferences\(settingsPath, patch\)/);
+  assert.match(settings, /prompt:savedPrompt/);
+  assert.match(settings, /customIntervalMinutes/);
+  assert.match(main, /loadApplicationPreferences\(settingsPath\)/);
+  assert.match(main, /applicationPreferences,/);
+  assert.match(main, /settings:application-preferences/);
+  assert.match(preload, /saveApplicationPreferences: preferences => ipcRenderer\.invoke\('settings:application-preferences', preferences\)/);
+  assert.match(renderer, /promptBox\.addEventListener\('input'/);
+  assert.match(renderer, /scheduleApplicationPreferenceSave\(0\)/);
+  assert.match(renderer, /applyApplicationPreferences\(status\.applicationPreferences\)/);
+  assert.match(html, /设置自动保存到本机/);
+  assert.match(html, /自动保存在本机/);
 });

@@ -109,3 +109,14 @@ Perform a clean install/launch test and, for an upgrade test, verify that applic
 6. If the composer text cannot be verified or the send button is not found, the app must skip that submission instead of sending a system-level Enter key.
 
 This acceptance test requires a real Windows session and a signed-in ChatGPT page; GitHub Actions unit tests and packaging cannot establish that end-to-end browser behavior.
+
+
+## Persistent user settings acceptance test (v0.3.3)
+
+1. Enter a multiline fixed prompt with at least two lines and a blank line.
+2. Change the wait preset or custom minutes, toggle Think, and set proxy fields; wait for the automatic-save debounce, or move focus away from the edited field.
+3. Close GPT Session Rotator normally and relaunch it.
+4. Confirm the exact prompt text, wait controls, Think checkbox, and proxy fields are restored.
+5. Apply the restored proxy configuration and verify that the embedded ChatGPT page reloads using the saved settings.
+6. Open a second named workspace and confirm its prompt and other preferences stay separate from the first workspace.
+7. Inspect the local per-workspace `settings.json` if needed. Prompt text is stored as plain text on the local machine; GitHub Token data remains encrypted separately by Electron safeStorage / Windows DPAPI.

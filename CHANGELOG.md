@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.3] - 2026-11-28
+
+### Added
+- Persist the fixed prompt as the user edits it, and restore it automatically when the app reopens.
+- Persist and restore the wait preset, custom wait minutes, Think toggle, and proxy configuration for each workspace.
+- Restore the saved proxy to the corresponding embedded browser session at startup; proxy-restore failures are reported in the application log.
+- Keep the existing GitHub repository, poll interval, quiet threshold, completion marker, and encrypted Token settings in the same per-workspace settings file without overwriting unrelated values.
+
+### Privacy and migration
+- Preferences are stored in the current workspace's local `settings.json`; prompt text is not uploaded to the GitHub repository or included in application logs.
+- Existing settings files are merged in place, preserving encrypted GitHub Token data and all other known settings. Existing installations start with defaults for preferences that were not previously persisted.
+
+### Validation boundary
+- Automated tests cover multiline prompt persistence, restoration, and preservation when other settings change. The Windows package and real application restart test must be verified from the current GitHub Actions run and a local Windows installation.
+
 ## [0.3.2] - 2026-11-28
 
 ### Added / Changed

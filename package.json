@@ -1,7 +1,7 @@
 {
   "name": "gpt-session-rotator",
-  "version": "0.3.2",
-  "description": "A lightweight ChatGPT browser automation utility with minimized background input, timed rotation, GitHub-quiet, conversation-length and assistant-completion triggers",
+  "version": "0.3.3",
+  "description": "A lightweight ChatGPT browser automation utility with minimized background input and persistent per-workspace settings",
   "main": "src/main.cjs",
   "scripts": {
     "start": "electron .",

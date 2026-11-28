@@ -16,6 +16,19 @@ const DEFAULT_GITHUB_POLL_INTERVAL_SECONDS = GITHUB_DEFAULT_POLL_INTERVAL_SECOND
 const GITHUB_TOKEN_SETTING_KEY = 'githubTokenEncrypted';
 const GITHUB_TOKEN_CIPHER_PREFIX = 'electron-safe-storage:v1:';
 
+const DEFAULT_APPLICATION_PREFERENCES = Object.freeze({
+  prompt:'',
+  intervalPresetMinutes:45,
+  customIntervalMinutes:'',
+  thinkingEnabled:true,
+  proxyEnabled:false,
+  proxyType:'socks5',
+  proxyHost:'127.0.0.1',
+  proxyPort:'7890'
+});
+const ALLOWED_INTERVAL_PRESETS = Object.freeze([10, 15, 20, 25, 30, 35, 40, 45]);
+const MAX_SAVED_PROMPT_LENGTH = 1_000_000;
+
 function readSettings(settingsPath) {
   try {
     const data = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
@@ -41,6 +54,61 @@ function writeSettings(settingsPath, patch) {
     try { fs.rmSync(temporaryPath, { force:true }); } catch {}
     throw error;
   }
+  return next;
+}
+
+function normalizeApplicationPreferences(data = {}) {
+  const source = data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+  const savedPrompt = typeof source.prompt === 'string' && source.prompt.length <= MAX_SAVED_PROMPT_LENGTH
+    ? source.prompt : DEFAULT_APPLICATION_PREFERENCES.prompt;
+  const requestedPreset = Number(source.intervalPresetMinutes);
+  const intervalPresetMinutes = ALLOWED_INTERVAL_PRESETS.includes(requestedPreset)
+    ? requestedPreset : DEFAULT_APPLICATION_PREFERENCES.intervalPresetMinutes;
+  let customIntervalMinutes = '';
+  if (source.customIntervalMinutes !== undefined && source.customIntervalMinutes !== null) {
+    const rawCustom = String(source.customIntervalMinutes).trim();
+    if (rawCustom === '') customIntervalMinutes = '';
+    else if (/^\d{1,5}$/.test(rawCustom)) {
+      customIntervalMinutes = String(Math.min(1440, Number(rawCustom)));
+    }
+  }
+
+  const proxyHost = typeof source.proxyHost === 'string' && source.proxyHost.length <= 255
+    ? source.proxyHost : DEFAULT_APPLICATION_PREFERENCES.proxyHost;
+  const rawPort = typeof source.proxyPort === 'number' ? String(source.proxyPort) : source.proxyPort;
+  const proxyPort = typeof rawPort === 'string' && /^\d{1,5}$/.test(rawPort) &&
+    Number(rawPort) >= 1 && Number(rawPort) <= 65535
+    ? rawPort : DEFAULT_APPLICATION_PREFERENCES.proxyPort;
+
+  return {
+    prompt:savedPrompt,
+    intervalPresetMinutes,
+    customIntervalMinutes,
+    thinkingEnabled:typeof source.thinkingEnabled === 'boolean'
+      ? source.thinkingEnabled : DEFAULT_APPLICATION_PREFERENCES.thinkingEnabled,
+    proxyEnabled:typeof source.proxyEnabled === 'boolean'
+      ? source.proxyEnabled : DEFAULT_APPLICATION_PREFERENCES.proxyEnabled,
+    proxyType:source.proxyType === 'http' ? 'http' : DEFAULT_APPLICATION_PREFERENCES.proxyType,
+    proxyHost,
+    proxyPort
+  };
+}
+
+function loadApplicationPreferences(settingsPath) {
+  return normalizeApplicationPreferences(readSettings(settingsPath));
+}
+
+function saveApplicationPreferences(settingsPath, patch) {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+    throw new TypeError('Application preferences must be an object.');
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'prompt') &&
+      (typeof patch.prompt !== 'string' || patch.prompt.length > MAX_SAVED_PROMPT_LENGTH)) {
+    throw new RangeError('Saved prompt must be a string of at most 1,000,000 characters.');
+  }
+  const previous = loadApplicationPreferences(settingsPath);
+  const next = normalizeApplicationPreferences({ ...previous, ...patch });
+  writeSettings(settingsPath, next);
   return next;
 }
 
@@ -177,6 +245,10 @@ function clearGithubToken(settingsPath) {
 }
 
 module.exports = {
+  DEFAULT_APPLICATION_PREFERENCES,
+  normalizeApplicationPreferences,
+  loadApplicationPreferences,
+  saveApplicationPreferences,
   DEFAULT_GITHUB_QUIET_THRESHOLD_MINUTES,
   DEFAULT_GITHUB_POLL_INTERVAL_SECONDS,
   DEFAULT_ASSISTANT_COMPLETION_MARKER,

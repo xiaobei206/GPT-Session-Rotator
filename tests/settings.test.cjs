@@ -19,7 +19,10 @@ const {
   saveGithubQuietThresholdMinutes,
   DEFAULT_ASSISTANT_COMPLETION_MARKER,
   loadAssistantCompletionMarker,
-  saveAssistantCompletionMarker
+  saveAssistantCompletionMarker,
+  DEFAULT_APPLICATION_PREFERENCES,
+  loadApplicationPreferences,
+  saveApplicationPreferences
 } = require('../src/settings.cjs');
 
 test('missing or invalid settings use the 15-minute default', () => {
@@ -153,6 +156,59 @@ test('GitHub Token supports the Electron 39 synchronous safeStorage DPAPI API', 
     assert.equal(await loadGithubToken(file, safeStorage), token);
     assert.equal(clearGithubToken(file), true);
     assert.equal(await loadGithubToken(file, safeStorage), '');
+  } finally {
+    fs.rmSync(dir, { recursive:true, force:true });
+  }
+});
+
+test('automation preferences including multiline prompt persist and restore independently', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gpt-rotator-app-prefs-'));
+  const file = path.join(dir, 'settings.json');
+  const prompt = '第一行：保留空格  \n第二行：继续执行\n\n结束任务简报';
+  try {
+    assert.equal(loadApplicationPreferences(file).prompt, '');
+    assert.equal(DEFAULT_APPLICATION_PREFERENCES.intervalPresetMinutes, 45);
+    const saved = saveApplicationPreferences(file, {
+      prompt,
+      intervalPresetMinutes:30,
+      customIntervalMinutes:'17',
+      thinkingEnabled:false,
+      proxyEnabled:true,
+      proxyType:'http',
+      proxyHost:'127.0.0.1',
+      proxyPort:'7891'
+    });
+    assert.equal(saved.prompt, prompt);
+    assert.equal(saved.intervalPresetMinutes, 30);
+    assert.equal(saved.customIntervalMinutes, '17');
+    assert.equal(saved.thinkingEnabled, false);
+    assert.equal(saved.proxyEnabled, true);
+    assert.equal(saved.proxyType, 'http');
+    assert.equal(saved.proxyHost, '127.0.0.1');
+    assert.equal(saved.proxyPort, '7891');
+
+    // A later app restart rehydrates the same values, even after another
+    // settings writer updates an unrelated GitHub preference.
+    assert.equal(saveGithubQuietThresholdMinutes(file, 31), 31);
+    const restored = loadApplicationPreferences(file);
+    assert.deepEqual(restored, saved);
+    assert.equal(loadGithubQuietThresholdMinutes(file), 31);
+
+    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.equal(data.prompt, prompt);
+    assert.equal(data.schemaVersion, 2);
+  } finally {
+    fs.rmSync(dir, { recursive:true, force:true });
+  }
+});
+
+test('application preferences reject an oversized prompt without replacing settings', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gpt-rotator-app-prefs-invalid-'));
+  const file = path.join(dir, 'settings.json');
+  try {
+    saveApplicationPreferences(file, { prompt:'preserve this prompt' });
+    assert.throws(() => saveApplicationPreferences(file, { prompt:'x'.repeat(1_000_001) }), /1,000,000/);
+    assert.equal(loadApplicationPreferences(file).prompt, 'preserve this prompt');
   } finally {
     fs.rmSync(dir, { recursive:true, force:true });
   }

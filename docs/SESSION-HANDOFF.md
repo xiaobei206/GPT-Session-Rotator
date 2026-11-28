@@ -2,11 +2,11 @@
 
 更新日期：2026-11-28
 
-> **当前源码版本：** v0.3.2，新增最小化后台输入路径。该提交的 Actions 和正式 Release 必须通过最新运行记录与 Releases 页面核实，不能预先宣称构建或发布成功。
+> **当前源码版本：** v0.3.3，新增自动保存与恢复固定提示词、等待时间、Think 开关和代理配置。正式 Release 与 Windows 安装包状态必须核实本次提交触发的最新 Actions / Releases，不得预先宣称发布成功。
 >
-> **后台改造策略：** 内嵌 ChatGPT 页面使用网页内编辑 API 填入提示词并核对文本；提交通过网页 DOM 发送按钮完成。不再调用 `webContents.focus()` 或 `webContents.sendInputEvent()`。如果输入未能验证或按钮找不到，本轮安全跳过提交，而不是向 Windows 前台注入键盘事件。BrowserView 保持 `backgroundThrottling: false`。
+> **设置持久化：** 可编辑设置保存在每个工作区自己的本地 `settings.json`。提示词自动保存并在启动时恢复；预设等待分钟数、自定义分钟数、Think、代理启用/类型/地址/端口也会恢复。现有 GitHub 仓库、轮询、静默阈值、助手完成标记和加密 Token 写入逻辑继续保留，写入新设置时不得清除已有字段。提示词以明文保存在本机文件，不记录进日志、不写入 GitHub。
 >
-> **保留功能：** 多工作区隔离、已有登录态、代理、定时轮换、GitHub Actions 启动门禁、GitHub 静默检测、助手结束标记与对话长度提示检测均应保持。CI 不等于真实 ChatGPT 登录态的后台端到端验证；最小化时的多行提示词提交仍需要在 Windows 实机验收。
+> **后台改造：** 内嵌网页内填写提示词并验证，再通过网页 DOM 发送按钮提交。不调用 `webContents.focus()` 或 `webContents.sendInputEvent()`。真实 ChatGPT 登录态下的最小化输入、多行提示词恢复和代理恢复仍需 Windows 实机验收。
 
 ## v0.3.0 多工作区功能范围
 

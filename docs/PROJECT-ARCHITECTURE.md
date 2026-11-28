@@ -26,7 +26,7 @@ Expose only the small, explicit IPC API needed by the renderer. Keep context iso
 ### Renderer UI — `src/renderer.js`, `src/index.html`, `src/style.css`
 
 Responsibilities:
-- Prompt and proxy configuration UI.
+- Prompt and proxy configuration UI; prompt, interval, Think, and proxy choices persist to the current workspace's local `settings.json` and are restored at startup.
 - Manual wait selection/custom minutes.
 - GitHub quiet-threshold setting (default 15 minutes; 1–180 whole minutes).
 - Assistant-completion marker setting (default `结束任务简报`; blank disables it).

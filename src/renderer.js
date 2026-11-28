@@ -47,6 +47,63 @@ function intervalMs() {
   const mins = custom > 0 ? Math.min(1440, custom) : Number($('interval').value);
   return mins * 60000;
 }
+
+let preferenceSaveTimer = null;
+let preferenceSaveErrorLogged = false;
+
+function collectApplicationPreferences() {
+  return {
+    prompt:promptBox.value,
+    intervalPresetMinutes:Number($('interval').value),
+    customIntervalMinutes:$('customInterval').value,
+    thinkingEnabled:$('thinkingEnabled').checked,
+    proxyEnabled:$('proxyEnabled').checked,
+    proxyType:$('proxyType').value,
+    proxyHost:$('proxyHost').value,
+    proxyPort:$('proxyPort').value
+  };
+}
+
+function applyApplicationPreferences(preferences = {}) {
+  if (typeof preferences.prompt === 'string') promptBox.value = preferences.prompt;
+  if ([10,15,20,25,30,35,40,45].includes(Number(preferences.intervalPresetMinutes))) {
+    $('interval').value = String(Number(preferences.intervalPresetMinutes));
+  }
+  if (typeof preferences.customIntervalMinutes === 'string' || typeof preferences.customIntervalMinutes === 'number') {
+    $('customInterval').value = String(preferences.customIntervalMinutes);
+  }
+  if (typeof preferences.thinkingEnabled === 'boolean') $('thinkingEnabled').checked = preferences.thinkingEnabled;
+  if (typeof preferences.proxyEnabled === 'boolean') $('proxyEnabled').checked = preferences.proxyEnabled;
+  if (preferences.proxyType === 'socks5' || preferences.proxyType === 'http') $('proxyType').value = preferences.proxyType;
+  if (typeof preferences.proxyHost === 'string') $('proxyHost').value = preferences.proxyHost;
+  if (typeof preferences.proxyPort === 'string' || typeof preferences.proxyPort === 'number') $('proxyPort').value = String(preferences.proxyPort);
+}
+
+async function saveApplicationPreferencesNow() {
+  try {
+    const result = await window.rotator.saveApplicationPreferences(collectApplicationPreferences());
+    if (!result?.ok) {
+      if (!preferenceSaveErrorLogged) log('应用设置未能保存', result?.reason || '本机 settings.json 写入失败。', 'event-warn');
+      preferenceSaveErrorLogged = true;
+      return result;
+    }
+    preferenceSaveErrorLogged = false;
+    return result;
+  } catch (error) {
+    if (!preferenceSaveErrorLogged) log('应用设置未能保存', error.message || String(error), 'event-error');
+    preferenceSaveErrorLogged = true;
+    return { ok:false, reason:error.message || String(error) };
+  }
+}
+
+function scheduleApplicationPreferenceSave(delay = 350) {
+  if (preferenceSaveTimer) clearTimeout(preferenceSaveTimer);
+  preferenceSaveTimer = setTimeout(() => {
+    preferenceSaveTimer = null;
+    void saveApplicationPreferencesNow();
+  }, delay);
+}
+
 function updateNext() { $('nextRun').textContent = nextAt ? `下次循环：${timestamp(new Date(nextAt))}` : '下次循环：—'; }
 function setRunning(value) {
   running = value;
@@ -125,6 +182,20 @@ $('promptJumpBtn').addEventListener('click', () => {
   promptBox.focus({ preventScroll:true });
 });
 
+promptBox.addEventListener('input', () => scheduleApplicationPreferenceSave());
+promptBox.addEventListener('blur', () => scheduleApplicationPreferenceSave(0));
+$('customInterval').addEventListener('input', () => scheduleApplicationPreferenceSave());
+$('proxyHost').addEventListener('input', () => scheduleApplicationPreferenceSave());
+$('proxyPort').addEventListener('input', () => scheduleApplicationPreferenceSave());
+for (const id of ['interval','customInterval','thinkingEnabled','proxyEnabled','proxyType','proxyHost','proxyPort']) {
+  $(id).addEventListener('change', () => scheduleApplicationPreferenceSave(0));
+}
+window.addEventListener('beforeunload', () => {
+  if (preferenceSaveTimer) clearTimeout(preferenceSaveTimer);
+  preferenceSaveTimer = null;
+  void saveApplicationPreferencesNow();
+});
+
 $('startBtn').addEventListener('click', async () => {
   if (running) return;
   const prompt = promptBox.value.trim();
@@ -133,10 +204,14 @@ $('startBtn').addEventListener('click', async () => {
   setRunning(true);
   setStatus('正在启动…', true);
   try {
+    const applicationPreferences = collectApplicationPreferences();
+    const savedPreferences = await saveApplicationPreferencesNow();
+    if (!savedPreferences?.ok) log('本轮继续启动', '应用设置未能完整保存；本轮仍会使用当前界面中的值。', 'event-warn');
     const result = await window.rotator.startLoop({
       prompt,
       thinkingEnabled: $('thinkingEnabled').checked,
-      intervalMs: intervalMs()
+      intervalMs: intervalMs(),
+      applicationPreferences
     });
     if (!result?.ok) {
       setRunning(false);
@@ -261,6 +336,7 @@ refreshProfiles().catch(() => {});
 
 window.rotator.getStatus().then(status => {
   if (status) {
+    if (status.applicationPreferences) applyApplicationPreferences(status.applicationPreferences);
     if (typeof status.githubRepository === 'string') { $('githubRepository').value = status.githubRepository; lastAppliedGithubRepository = status.githubRepository; $('githubRepositoryStatus').textContent = '已保存并生效'; }
     if (Number.isInteger(status.githubQuietThresholdMinutes)) $('githubQuietThreshold').value = String(status.githubQuietThresholdMinutes);
     if ([30,90,120,150,180].includes(status.githubPollIntervalSeconds)) $('githubPollInterval').value = String(status.githubPollIntervalSeconds);
@@ -278,4 +354,4 @@ window.rotator.getStatus().then(status => {
   }
 }).catch(() => {});
 
-log('程序就绪', `0.3.1：轻量模式；GitHub 监控仓库可编辑，Enter/失焦后立即保存并热切换；API 查询间隔可选 ${$('githubPollInterval').value} 秒；配置 Token 可开放 30 秒档，运行中即时生效；GitHub 静默阈值可配置。助手新回复结束标记（默认“结束任务简报”）需生成完成并稳定确认；红字/红框扫描覆盖主内容区全部滚动位置，连续确认5秒。不会保存网页回复正文或采集API正文。`);
+log('程序就绪', `0.3.3：设置自动保存在本机，关闭后重新打开会恢复提示词、等待时间、Think 和代理配置；GitHub 监控仓库可编辑，Enter/失焦后立即保存并热切换；API 查询间隔可选 ${$('githubPollInterval').value} 秒；配置 Token 可开放 30 秒档，运行中即时生效；GitHub 静默阈值可配置。助手新回复结束标记（默认“结束任务简报”）需生成完成并稳定确认；红字/红框扫描覆盖主内容区全部滚动位置，连续确认5秒。不会保存网页回复正文或采集API正文。`);
