@@ -1,8 +1,8 @@
 # GPT Session Rotator
 
-**最新版本：v0.3.3，支持最小化后台运行和设置持久化。** 固定提示词、等待时间、Think 开关和代理配置会自动保存到本机当前工作区，关闭软件后重新打开会恢复；多个工作区的设置相互隔离。提示词只保存在本机设置文件中，不会写进 GitHub 仓库。后台输入仍在内嵌 ChatGPT 网页中完成，不会向 Windows 前台应用注入 Ctrl+V 或 Enter。
+**最新版本：v0.3.4，支持最小化后台运行、设置持久化及多行提示词校验修复。** 提示词会在内嵌网页中填入并按 DOM 段落结构核验，避免浏览器生成的段落分隔符导致误判；如果未确认发送成功，程序会在 60 秒后重试，而不是空等完整轮换周期。固定提示词、等待时间、Think 开关和代理配置保存在本机当前工作区。
 
-**v0.3.3 Windows 安装包：** 构建和发布成功后请从 [v0.3.3 Release 页面](https://github.com/xiaobei206/GPT-Session-Rotator/releases/tag/v0.3.3) 下载。
+**v0.3.4 Windows 安装包：** 发布成功后请从 [v0.3.4 Release 页面](https://github.com/xiaobei206/GPT-Session-Rotator/releases/tag/v0.3.4) 下载。
 
 > 安装包由 GitHub Actions 在 Windows Runner 上构建并通过 Release 发布。当前 EXE 未配置 Authenticode 代码签名；请在 Windows 设备上完成安装和启动验证。
 

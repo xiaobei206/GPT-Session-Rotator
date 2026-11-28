@@ -108,3 +108,9 @@ Additional workspaces receive:
 - Their own settings.json, encrypted GitHub token, GitHub repository target, proxy state, counters and automation scheduler.
 
 The shared profiles.json registry stores workspace IDs and display names only. It never stores credentials, cookies, browser data or prompts. New workspaces start clean and require a separate ChatGPT sign-in. Launching or closing one workspace does not stop another workspace's process or loop.
+
+
+### Composer text verification
+
+- `src/composer-text.cjs` rebuilds editable text from DOM text nodes and block boundaries instead of comparing browser-generated `innerText` output. Paragraph separators are emitted once and empty paragraphs are preserved.
+- The page-side composer transaction receives the helper's source when executed in the embedded webContents. A failed input verification or missing send button causes a short retry after 60 seconds; it does not count as a successful submission cycle.

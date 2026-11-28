@@ -96,3 +96,12 @@ test('editable preferences are saved locally and restored when the app reopens',
   assert.match(html, /设置自动保存到本机/);
   assert.match(html, /自动保存在本机/);
 });
+
+
+test('multiline composer verification uses normalized DOM text and failed sends retry quickly', () => {
+  assert.match(main, /extractEditableText\(editor\)/, 'contenteditable text must be reconstructed from DOM nodes');
+  assert.match(main, /extractEditableText\.toString\(\)/, 'the text extractor is injected into the page');
+  assert.match(main, /SEND_FAILURE_RETRY_DELAY_MS\s*=\s*60_000/, 'failed sends must not wait the full user interval');
+  assert.match(main, /发送失败重试/, 'the user is notified that the app will retry');
+  assert.match(main, /cycleWaitMs/, 'the wait scheduler uses the failed-send retry interval');
+});

@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.4] - 2026-11-28
+
+### Fixed
+- Fix false prompt-verification failures with multiline ChatGPT composers. Do not compare the browser-generated `innerText` representation directly; reconstruct text from editable DOM nodes so each paragraph boundary is counted once while intentional blank paragraphs remain distinguishable.
+- When a prompt cannot be verified or the page send button cannot be found, retry the automation after 60 seconds instead of treating the skipped submission as a successful cycle and waiting the full configured interval.
+- Add regression tests for 13-line prompts, blank paragraphs, nested block elements, line breaks, hidden decorations, and the short retry path.
+
+### Validation boundary
+- GitHub Actions will verify the source manifest, unit tests, syntax, and Windows x64 NSIS package. A real signed-in ChatGPT session must still confirm that the current live composer submits multiline prompts correctly while minimized.
+
 ## [0.3.3] - 2026-11-28
 
 ### Added

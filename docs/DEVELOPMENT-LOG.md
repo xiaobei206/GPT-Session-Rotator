@@ -530,3 +530,15 @@ pm.cmd run dist:win on Windows, and manually test the documented triggers.
 - **Tests:** add settings-module tests for multiline prompt restoration, preserving existing GitHub settings, proxy/Think/wait persistence, and oversized prompt rejection. Add UI/IPC regression checks.
 - **Commands/build:** not run in a local checkout during this connector-based edit. GitHub Actions must provide the actual manifest, unit-test, syntax, and Windows NSIS build results.
 - **Risks/manual checks:** verify that a long multiline prompt survives save → close → reopen on Windows; confirm distinct workspaces restore different prompts; confirm saved proxy behavior and old settings migration. Prompt is stored as plain text in the local per-workspace `settings.json` (not encrypted); GitHub Token remains encrypted separately.
+
+
+## 2026-11-28 — v0.3.4 multiline prompt validation and retry correction
+
+- **Observed failure:** the user supplied runtime logs showing a 760-character prompt was rejected after the editable region readback returned 772 characters. The scheduler then logged “提交跳过” but still waited the full 30-minute interval.
+- **Root cause:** the composer verification used `Element.innerText`, which can insert browser-generated line separators at paragraph boundaries and make a correctly entered multiline prompt appear longer than the source.
+- **Fix:** add `src/composer-text.cjs` to reconstruct editable text from DOM text nodes and block boundaries, preserving intentional empty paragraphs and explicit BR elements. Inject the helper into the page-side fill transaction, and verify against the original prompt using the reconstructed text.
+- **Retry behavior:** if filling or the send-button action is not confirmed, schedule the next attempt in 60 seconds (while preserving GitHub polling and stop behavior), rather than silently considering the failed submission a normal 30-minute wait.
+- **Tests:** add unit coverage for 13 paragraphs (12 boundaries), intentional blank paragraphs, nested blocks, BR elements, hidden decorations, plus static assertions for the quick retry path.
+- **Build/tests:** this connector-based edit did not run local Node.js tests or build. Use the new Actions run for actual manifest, unit-test, syntax, NSIS and release results.
+- **Manual acceptance:** on Windows, verify the user's real multiline prompt is submitted intact in the current ChatGPT composer, both when visible and minimized. CI cannot certify the live authenticated website DOM.
+

@@ -8,8 +8,9 @@ const { analyzeAssistantCompletionSnapshot, createAssistantCompletionState, obse
 const { fetchLatestCommit, createGithubMonitorState, observeGithubCommit, DEFAULT_GITHUB_REPOSITORY, normalizeGithubRepository, GITHUB_POLL_INTERVAL_MS, GITHUB_DEFAULT_QUIET_THRESHOLD_MS, normalizeGithubPollIntervalSeconds, normalizeGithubQuietThresholdMinutes } = require('./github-monitor.cjs');
 const { fetchActiveMainWorkflowRuns, waitForMainActionsToFinish, GITHUB_ACTIONS_STARTUP_POLL_INTERVAL_MS } = require('./github-actions-gate.cjs');
 const { loadGithubRepository, saveGithubRepository, loadGithubPollIntervalSeconds, saveGithubPollIntervalSeconds, loadGithubQuietThresholdMinutes, saveGithubQuietThresholdMinutes, loadAssistantCompletionMarker, saveAssistantCompletionMarker, normalizeGithubToken, loadGithubToken, saveGithubToken, clearGithubToken, DEFAULT_APPLICATION_PREFERENCES, loadApplicationPreferences, saveApplicationPreferences } = require('./settings.cjs');
+const { extractEditableText } = require('./composer-text.cjs');
 
-const VERSION = '0.3.3';
+const VERSION = '0.3.4';
 const PROFILE_ID = parseProfileId(process.argv, process.env);
 const APP_DATA_PATH = app.getPath('appData');
 const DEFAULT_USER_DATA_PATH = app.getPath('userData');
@@ -31,6 +32,7 @@ const STEP_DELAY_MS = 20_000;
 const NEW_CHAT_DELAY_MS = 30_000;
 const THINK_RETRY_DELAY_MS = 30_000;
 const DEFAULT_CYCLE_DELAY_MS = 45 * 60_000;
+const SEND_FAILURE_RETRY_DELAY_MS = 60_000;
 
 let win;
 let view;
@@ -910,7 +912,7 @@ function fillComposerInPage(text) {
     }
 
     const actual = editor instanceof HTMLTextAreaElement || editor instanceof HTMLInputElement
-      ? editor.value : String(editor.innerText ?? editor.textContent ?? '');
+      ? editor.value : extractEditableText(editor);
     const verified = normalize(actual).replace(/\n+$/g, '') === expected;
     return {
       found:true,
@@ -1078,7 +1080,10 @@ async function fillPrompt(wc, prompt, run) {
   throwIfCancelled(run);
   let result;
   try {
-    result = await wc.executeJavaScript('(' + fillComposerInPage.toString() + ')(' + JSON.stringify(prompt) + ')');
+    const pageScript = '(() => { const extractEditableText = ' + extractEditableText.toString() +
+      '; const fillComposerInPage = ' + fillComposerInPage.toString() +
+      '; return fillComposerInPage(' + JSON.stringify(prompt) + '); })()';
+    result = await wc.executeJavaScript(pageScript);
   } catch (error) {
     result = { found:false, ok:false, reason:error.message || String(error) };
   }
@@ -1173,19 +1178,23 @@ async function executeCycle() {
     return;
   }
 
-  scheduler.nextRunAt = Date.now() + scheduler.intervalMs;
-  const minutes = Math.round(scheduler.intervalMs / 60000);
-  emitProgress('等待下一轮', `本轮操作结束。最长人工等待 ${minutes} 分钟；GitHub main 每 ${Math.round(githubPollIntervalMs / 1000)} 秒检查（新提交静默满 ${Math.round(githubQuietThresholdMs / 60_000)} 分钟提前轮换）；助手新回复出现“${assistantCompletionMarker || '（已关闭）'}”且生成结束后提前轮换；主内容区域红字/红框提示连续确认 5 秒（包括滚动区域内的提示）。`, 'success', run.cycle);
+  const cycleWaitMs = submitAttempted ? scheduler.intervalMs : Math.min(scheduler.intervalMs, SEND_FAILURE_RETRY_DELAY_MS);
+  scheduler.nextRunAt = Date.now() + cycleWaitMs;
+  const minutes = Math.round(cycleWaitMs / 60000);
+  if (submitAttempted) {
+    emitProgress('等待下一轮', `本轮已提交。最长人工等待 ${minutes} 分钟；GitHub main 每 ${Math.round(githubPollIntervalMs / 1000)} 秒检查（新提交静默满 ${Math.round(githubQuietThresholdMs / 60_000)} 分钟提前轮换）；助手新回复出现“${assistantCompletionMarker || '（已关闭）'}”且生成结束后提前轮换；主内容区域红字/红框提示连续确认 5 秒（包括滚动区域内的提示）。`, 'success', run.cycle);
+  } else {
+    emitProgress('发送失败重试', `本轮未能确认提示词已成功提交；为避免空等 ${Math.round(scheduler.intervalMs / 60000)} 分钟，将在 ${Math.round(cycleWaitMs / 1000)} 秒后重新尝试。请留意“填入验证失败”或“提交跳过”日志。`, 'warning', run.cycle);
+  }
 
   let waitResult = { reason:'interval-elapsed' };
   try {
     waitResult = await waitForNextCycleWindow(
       run,
       wc && !wc.isDestroyed() ? wc : null,
-      scheduler.intervalMs,
+      cycleWaitMs,
       { checkConversationLimit:submitAttempted, checkAssistantCompletion:submitAttempted }
-    );
-    scheduler.githubPollIntervalChangeHandler = null;
+    );    scheduler.githubPollIntervalChangeHandler = null;
   } catch (error) {
     scheduler.githubPollIntervalChangeHandler = null;
     if (error.code === 'RUN_CANCELLED') {
@@ -1194,8 +1203,8 @@ async function executeCycle() {
     }
     // A fault in the optional wait watcher must not cancel or shorten the configured wait.
     
-    const elapsed = Date.now() - (scheduler.nextRunAt - scheduler.intervalMs);
-    const remaining = Math.max(0, scheduler.intervalMs - elapsed);
+    const elapsed = Date.now() - (scheduler.nextRunAt - cycleWaitMs);
+    const remaining = Math.max(0, cycleWaitMs - elapsed);
     if (remaining > 0 && scheduler.running && !run.cancelled) {
       try { await waitFor(run, remaining, '长度检测器异常，回退到原定等待', '固定等待'); }
       catch (waitError) {
@@ -1281,7 +1290,7 @@ ipcMain.handle('automation:start', async (_event, options) => {
   scheduler.pendingGithubRotation = null;
   scheduler.running = true;
   scheduler.nextRunAt = null;
-  emitProgress('启动运行', `0.3.3 固定流程：先检查 ${githubRepository}/main 是否有排队/运行中的 Actions（每${Math.round(GITHUB_ACTIONS_STARTUP_POLL_INTERVAL_MS / 1000)}秒复查，最多等待${Math.round(scheduler.intervalMs / 60000)}分钟，停止按钮可取消，超时后继续）；门禁放行后新建对话→等待30秒→展开侧边栏→Think最多3次（第一次失败刷新当前对话，等待30秒；第二次失败等待30秒；仍失败继续）→等待20秒→粘贴→等待20秒→提交→最长人工等待${Math.round(scheduler.intervalMs / 60000)}分钟（GitHub main 每${Math.round(githubPollIntervalMs / 1000)}秒检查，新提交静默满${Math.round(githubQuietThresholdMs / 60_000)}分钟可提前轮换；主内容区域红字/红框提示（包括滚动区）连续5秒确认后提前轮换；助手新回复回显“${assistantCompletionMarker || '（已关闭）'}”且生成结束后提前轮换）。`, 'success', 0);
+  emitProgress('启动运行', `0.3.4 固定流程：先检查 ${githubRepository}/main 是否有排队/运行中的 Actions（每${Math.round(GITHUB_ACTIONS_STARTUP_POLL_INTERVAL_MS / 1000)}秒复查，最多等待${Math.round(scheduler.intervalMs / 60000)}分钟，停止按钮可取消，超时后继续）；门禁放行后新建对话→等待30秒→展开侧边栏→Think最多3次（第一次失败刷新当前对话，等待30秒；第二次失败等待30秒；仍失败继续）→等待20秒→网页内填入提示词并校验→等待20秒→通过网页按钮提交→最长人工等待${Math.round(scheduler.intervalMs / 60000)}分钟（GitHub main 每${Math.round(githubPollIntervalMs / 1000)}秒检查，新提交静默满${Math.round(githubQuietThresholdMs / 60_000)}分钟可提前轮换；主内容区域红字/红框提示（包括滚动区）连续5秒确认后提前轮换；助手新回复回显“${assistantCompletionMarker || '（已关闭）'}”且生成结束后提前轮换）。`, 'success', 0);
   startAutomationAfterActionsGate(scheduler.githubMonitorState, scheduler.intervalMs);
   return { ok:true };
 });

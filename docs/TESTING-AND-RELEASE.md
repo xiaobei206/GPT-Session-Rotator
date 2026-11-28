@@ -120,3 +120,14 @@ This acceptance test requires a real Windows session and a signed-in ChatGPT pag
 5. Apply the restored proxy configuration and verify that the embedded ChatGPT page reloads using the saved settings.
 6. Open a second named workspace and confirm its prompt and other preferences stay separate from the first workspace.
 7. Inspect the local per-workspace `settings.json` if needed. Prompt text is stored as plain text on the local machine; GitHub Token data remains encrypted separately by Electron safeStorage / Windows DPAPI.
+
+
+## Multiline prompt verification and failed-send retry (v0.3.4)
+
+1. Start with a test prompt containing at least 13 paragraphs and a blank paragraph between two of them.
+2. Verify the fill log reports equal expected and actual character counts (line/paragraph separators must not be duplicated by browser-generated `innerText` formatting).
+3. Confirm the page send button is clicked and the message appears in the intended ChatGPT conversation.
+4. Minimize the app and repeat with the same multiline prompt; it must not inject system-level keyboard events.
+5. Force a safe failure in a test environment (for example, use a page without a composer) and confirm the log states that submission was not confirmed and a retry is scheduled after 60 seconds, not after the entire selected 30-minute interval.
+6. Confirm the Stop button still cancels the retry wait and that GitHub polling remains active during it.
+
