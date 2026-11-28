@@ -1,10 +1,8 @@
 # GPT Session Rotator
 
-**最新版本：v0.3.1，代码验证和 Windows 安装包构建已通过 CI；正式 Release 正在发布流程中。** 新增多工作区并行开发：每个工作区可登录不同 ChatGPT 账号、配置不同 GitHub 仓库和加密 Token；浏览器数据、GitHub 配置、统计和自动轮换任务彼此隔离，原有默认工作区登录态保留。原有 GitHub 监控仓库，默认示例为 `Arlene206/padavan-4.4-2`；保存后立即生效，无需重启。启动前会检查所配置仓库 `main` 的排队/运行中 Actions；每 60 秒复查，超时或查询失败后继续启动，不会无限等待。
+**最新版本：v0.3.2，支持最小化后台运行。** 自动化直接操作内嵌 ChatGPT 网页，不再向 Windows 前台窗口发送 Ctrl+V 或 Enter；填入的提示词会先核验，找不到发送按钮时会安全跳过。本次改动保留已有多工作区、登录态、代理、GitHub 监控和轮换逻辑。
 
-**v0.3.1 安装包：正式 Release 发布成功后将显示在 [Release 页面](https://github.com/xiaobei206/GPT-Session-Rotator/releases/tag/v0.3.1)。
-
-**[v0.3.1 Release 页面](https://github.com/xiaobei206/GPT-Session-Rotator/releases/tag/v0.3.1)**
+**v0.3.2 Windows 安装包：** 完成构建后请从 [v0.3.2 Release 页面](https://github.com/xiaobei206/GPT-Session-Rotator/releases/tag/v0.3.2) 下载。
 
 > 安装包由 GitHub Actions 在 Windows Runner 上构建并通过 Release 发布。当前 EXE 未配置 Authenticode 代码签名；请在 Windows 设备上完成安装和启动验证。
 
@@ -21,7 +19,7 @@
 
 ---
 
-# GPT Session Rotator 0.3.0 — User Guide
+# GPT Session Rotator — User Guide
 
 A lightweight Windows Electron utility that repeatedly opens a fresh ChatGPT conversation, optionally selects Think, pastes a fixed prompt, submits it, and starts the next cycle when the configured wait expires or an early-rotation condition is met.
 

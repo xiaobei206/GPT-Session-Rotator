@@ -11,7 +11,8 @@ GPT Session Rotator is a lightweight Windows Electron utility that embeds ChatGP
 Responsibilities:
 - Create and manage the Electron window and embedded ChatGPT browser session.
 - Maintain run state and cycle number.
-- Execute the existing new-chat → readiness checks → optional Think attempts → paste prompt → submit → wait sequence.
+- Execute the existing new-chat → readiness checks → optional Think attempts → in-page composer fill and verification → DOM send-button click → wait sequence.
+- Keep automation minimize-safe: do not focus the Electron window or inject operating-system keyboard events; the embedded ChatGPT BrowserView disables background throttling.
 - Coordinate the manual maximum wait with early-rotation sources.
 - Own IPC handlers for dynamic settings and app lifecycle.
 - Emit short human-readable run events without logging assistant response bodies.

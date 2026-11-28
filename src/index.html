@@ -2,11 +2,11 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GPT Session Rotator 0.3.1</title><link rel="stylesheet" href="style.css">
+<title>GPT Session Rotator 0.3.2</title><link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <div class="brand"><div class="logo">G</div><div><h1>GPT Session Rotator <span>0.3.1</span></h1><p>固定节奏轮换 · GitHub 静默提前轮换 · 对话满载提前轮换</p></div></div>
+  <div class="brand"><div class="logo">G</div><div><h1>GPT Session Rotator <span>0.3.2</span></h1><p>后台运行 · GitHub 静默提前轮换 · 对话满载提前轮换</p></div></div>
   <div class="workspace-tools">
     <span class="workspace-label">当前工作区</span><strong id="currentProfileName">默认工作区</strong>
     <select id="openProfileSelect" aria-label="打开其他工作区"><option value="">打开其他工作区…</option></select>
@@ -75,9 +75,9 @@
         <label>助手结束回显 <input id="assistantCompletionMarker" type="text" maxlength="100" value="结束任务简报" aria-label="助手结束回显标记"></label>
         <span class="hint">本轮新回复出现此标记即识别；生成结束并稳定确认后轮换；留空关闭</span>
       </div>
-      <label class="prompt-label" for="prompt">固定提示词 <span>每轮在已确认的新对话中粘贴并提交</span></label>
+      <label class="prompt-label" for="prompt">固定提示词 <span>每轮在已确认的新对话中填入并提交</span></label>
       <textarea id="prompt" placeholder="把完整提示词粘贴到这里……"></textarea>
-      <div class="footnote">人工等待仍是兜底；结束回显、滚动区域内的中英文红字/红框提示、GitHub 静默条件任一满足即可提前轮换。页面检测失败不影响人工计时。</div>
+      <div class="footnote">开始运行后可最小化窗口，自动化继续在后台执行；关闭主窗口会退出当前工作区。人工等待仍是兜底；结束回显、滚动区域内的中英文红字/红框提示、GitHub 静默条件任一满足即可提前轮换。页面检测失败不影响人工计时。</div>
     </div>
   </section>
   <section class="logs">

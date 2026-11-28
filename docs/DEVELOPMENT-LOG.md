@@ -509,3 +509,14 @@ pm.cmd run dist:win on Windows, and manually test the documented triggers.
 - **CI result:** Actions run `43627584789` completed successfully; source-manifest validation, unit tests, JS/CJS syntax checks, Windows x64 NSIS build and installer artifact upload passed. Artifact ID `14126777823`.
 - **Release trigger:** a following documentation-only commit with `[release]` in its message will launch the configured official v0.3.1 Release workflow. Verify the final tag and attached installer separately.
 - **Validation boundary:** CI does not replace manual Windows runtime validation.
+
+
+## 2026-11-28 — v0.3.2 minimize-safe background input
+
+- **User-visible effect:** after starting a cycle, the user can minimize the application and continue using other Windows programs without the automation intentionally taking system keyboard focus or injecting Ctrl+V / Enter.
+- **Root cause:** the previous prompt path called `webContents.focus()` and `webContents.sendInputEvent()`; a browser-side DOM click was already used for the normal send-button path, but Enter remained as a foreground keyboard fallback.
+- **Changes:** replace clipboard paste with an in-page composer edit, verify the entered text before submission, remove foreground focus / keyboard injection, and skip submission if text verification or send-button discovery fails. Background throttling remains disabled. Update app version, user docs, changelog, and source manifest.
+- **Regression coverage:** add static tests that guard against reintroducing `sendInputEvent` / `wc.focus()`, and verify the minimize-safe composer code and UI guidance.
+- **Tests/commands:** not run in a local checkout during this connector-based edit. GitHub Actions is expected to run the source-manifest validation, `npm test`, `node --check`, and Windows x64 NSIS build after this push; record the actual result after inspecting that run.
+- **Build/package state:** pending the new GitHub Actions run; no local Windows installer was built.
+- **Risks/manual checks:** the in-page editing path must be checked against the current signed-in ChatGPT composer on a real Windows machine, including multiline text and minimizing immediately after Start. CI success alone does not prove this end-to-end behavior.

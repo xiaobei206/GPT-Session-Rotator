@@ -1,14 +1,12 @@
 # 当前会话交接状态
 
-更新日期：2026-11-15
+更新日期：2026-11-28
 
-> **当前版本：** v0.3.1 源码已推送，Actions run `43627584789` 成功完成测试、语法检查、Windows x64 NSIS 构建和上传。当前 release-trigger commit 将触发正式 v0.3.1 发布，发布状态必须再查最新 Releases / Actions 确认。
+> **当前源码版本：** v0.3.2，新增最小化后台输入路径。该提交的 Actions 和正式 Release 必须通过最新运行记录与 Releases 页面核实，不能预先宣称构建或发布成功。
 >
-> **自动化验证：** 最终 Actions run 43278607026 的 Test/build 和 Publish Release 两个 Job 均成功；24/24 源码清单、67/67 单元测试、17 个 JS/CJS 语法检查、Windows x64 NSIS 构建、上传和正式发布全部通过。
+> **后台改造策略：** 内嵌 ChatGPT 页面使用网页内编辑 API 填入提示词并核对文本；提交通过网页 DOM 发送按钮完成。不再调用 `webContents.focus()` 或 `webContents.sendInputEvent()`。如果输入未能验证或按钮找不到，本轮安全跳过提交，而不是向 Windows 前台注入键盘事件。BrowserView 保持 `backgroundThrottling: false`。
 >
-> **实现策略：** 一个工作区对应一个独立 Electron 进程。默认工作区沿用升级前的 userData 路径和浏览器 partition；新增工作区使用独立 userData/sessionData 和 persist:gpt-session-rotator-<id>。共享注册表仅存 ID/名称，不存 Cookies 或凭据。新增工作区需单独登录 ChatGPT。
->
-> **本轮日志诊断：** 同一个 SHA 只应触发一次早期轮换；“提交年龄 18 分钟”是 GitHub commit 的年龄，不等于程序等待了 18 分钟。v0.3.1 清除已触发 SHA 的候选状态，并明确记录已触发 SHA。真实 Windows 双账号并行测试仍待人工执行。
+> **保留功能：** 多工作区隔离、已有登录态、代理、定时轮换、GitHub Actions 启动门禁、GitHub 静默检测、助手结束标记与对话长度提示检测均应保持。CI 不等于真实 ChatGPT 登录态的后台端到端验证；最小化时的多行提示词提交仍需要在 Windows 实机验收。
 
 ## v0.3.0 多工作区功能范围
 

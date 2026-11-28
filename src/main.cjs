@@ -1,4 +1,4 @@
-const { app, BrowserWindow, BrowserView, ipcMain, session, clipboard, safeStorage } = require('electron');
+const { app, BrowserWindow, BrowserView, ipcMain, session, safeStorage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
@@ -9,7 +9,7 @@ const { fetchLatestCommit, createGithubMonitorState, observeGithubCommit, DEFAUL
 const { fetchActiveMainWorkflowRuns, waitForMainActionsToFinish, GITHUB_ACTIONS_STARTUP_POLL_INTERVAL_MS } = require('./github-actions-gate.cjs');
 const { loadGithubRepository, saveGithubRepository, loadGithubPollIntervalSeconds, saveGithubPollIntervalSeconds, loadGithubQuietThresholdMinutes, saveGithubQuietThresholdMinutes, loadAssistantCompletionMarker, saveAssistantCompletionMarker, normalizeGithubToken, loadGithubToken, saveGithubToken, clearGithubToken } = require('./settings.cjs');
 
-const VERSION = '0.3.1';
+const VERSION = '0.3.2';
 const PROFILE_ID = parseProfileId(process.argv, process.env);
 const APP_DATA_PATH = app.getPath('appData');
 const DEFAULT_USER_DATA_PATH = app.getPath('userData');
@@ -820,15 +820,62 @@ const THINK_INSPECT_AND_SELECT_SCRIPT = `(() => {
     debug };
 })()`;
 
-const FOCUS_EDITOR_SCRIPT = `(() => {
+function fillComposerInPage(text) {
   const visible = el => !!(el && (el.offsetWidth || el.offsetHeight || el.getClientRects().length));
   const selectors = ['#prompt-textarea','[data-testid="prompt-textarea"]','textarea[placeholder]','[contenteditable="true"]'];
+  let editor = null;
   for (const selector of selectors) {
-    const el = [...document.querySelectorAll(selector)].find(item => visible(item) && !item.disabled && item.getAttribute('aria-disabled') !== 'true');
-    if (el) { el.focus(); return { found:true, tag:el.tagName, selector }; }
+    editor = [...document.querySelectorAll(selector)].find(el =>
+      visible(el) && !el.disabled && el.getAttribute('aria-disabled') !== 'true'
+    );
+    if (editor) break;
   }
-  return { found:false };
-})()`;
+  if (!editor) return { found:false, ok:false, reason:'no-visible-composer' };
+
+  const normalize = value => String(value ?? '').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ');
+  const expected = normalize(text).replace(/\n+$/g, '');
+  try {
+    // DOM focus is local to this embedded page. Do not call Electron's
+    // webContents.focus() or send keyboard events to the operating system.
+    editor.focus({ preventScroll:true });
+    let method = '';
+
+    if (editor instanceof HTMLTextAreaElement || editor instanceof HTMLInputElement) {
+      const prototype = editor instanceof HTMLTextAreaElement
+        ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;
+      if (!setter) return { found:true, ok:false, reason:'native-value-setter-unavailable' };
+      setter.call(editor, text);
+      editor.dispatchEvent(new InputEvent('input', { bubbles:true, inputType:'insertText', data:text }));
+      editor.dispatchEvent(new Event('change', { bubbles:true }));
+      method = 'native-value-setter';
+    } else if (editor.isContentEditable) {
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(editor);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      document.execCommand('insertText', false, text);
+      method = 'contenteditable-insertText';
+    } else {
+      return { found:true, ok:false, reason:'unsupported-composer-type' };
+    }
+
+    const actual = editor instanceof HTMLTextAreaElement || editor instanceof HTMLInputElement
+      ? editor.value : String(editor.innerText ?? editor.textContent ?? '');
+    const verified = normalize(actual).replace(/\n+$/g, '') === expected;
+    return {
+      found:true,
+      ok:verified,
+      method,
+      actualLength:actual.length,
+      expectedLength:text.length,
+      reason:verified ? '' : 'text-verification-failed'
+    };
+  } catch (error) {
+    return { found:true, ok:false, reason:String(error?.message || error) };
+  }
+}
 
 const CLICK_SEND_SCRIPT = `(() => {
   const visible = el => !!(el && (el.offsetWidth || el.offsetHeight || el.getClientRects().length));
@@ -841,7 +888,7 @@ const CLICK_SEND_SCRIPT = `(() => {
     return /(send|发送|提交)/i.test(label) && !/(stop|cancel|停止|取消)/i.test(label);
   });
   if (buttons.length) { buttons[0].click(); return { clicked:true, method:'accessible-send-button' }; }
-  return { clicked:false, method:'enter-fallback' };
+  return { clicked:false, method:'no-send-button' };
 })()`;
 
 async function inspectPage(wc) {
@@ -905,7 +952,7 @@ async function navigateToFreshChat(wc, run) {
   const fresh = !!state && !state.isConversationRoute && state.hasComposer;
   if (!fresh) {
     const current = state?.href || wc.getURL() || '未知地址';
-    emitProgress('新对话未就绪', `无法确认已经进入空白新对话或未找到输入框（${current}）。本轮跳过 Think、粘贴和提交，45 分钟后继续下一轮，避免误发到旧对话。`, 'warning', run.cycle);
+    emitProgress('新对话未就绪', `无法确认已经进入空白新对话或未找到输入框（${current}）。本轮跳过 Think、填入和提交，45 分钟后继续下一轮，避免误发到旧对话。`, 'warning', run.cycle);
     return false;
   }
   emitProgress('新对话已就绪', `已确认处于新对话入口，输入框可用；视口 ${state.viewportWidth || '?'}×${state.viewportHeight || '?'}，DPR ${state.devicePixelRatio || '?'}；页面地址：${state.href}`, 'success', run.cycle);
@@ -976,39 +1023,50 @@ async function tryEnableThinking(wc, run) {
     }
   }
 
-  emitProgress('思考模式跳过', '连续 3 次仍无法确认 Think；按要求不再刷新、不暂停，继续后续粘贴和提交步骤。', 'warning', run.cycle);
+  emitProgress('思考模式跳过', '连续 3 次仍无法确认 Think；按要求不再刷新、不暂停，继续后续填入和提交步骤。', 'warning', run.cycle);
 }
 
-async function pastePrompt(wc, prompt, run) {
+async function fillPrompt(wc, prompt, run) {
   throwIfCancelled(run);
-  const focus = await wc.executeJavaScript(FOCUS_EDITOR_SCRIPT).catch(error => ({ found:false, error:error.message || String(error) }));
-  
-  if (!focus?.found) {
-    emitProgress('粘贴跳过', '当前页面没有找到可见的 ChatGPT 输入框，为防止粘贴到错误页面，本轮跳过粘贴和提交。', 'warning', run.cycle);
+  let result;
+  try {
+    result = await wc.executeJavaScript('(' + fillComposerInPage.toString() + ')(' + JSON.stringify(prompt) + ')');
+  } catch (error) {
+    result = { found:false, ok:false, reason:error.message || String(error) };
+  }
+
+  if (!result?.found) {
+    emitProgress('填入跳过', '当前页面没有找到可见的 ChatGPT 输入框；为避免向错误位置发送内容，本轮跳过提交。', 'warning', run.cycle);
     return false;
   }
-  clipboard.writeText(prompt);
-  wc.focus();
-  wc.sendInputEvent({ type:'keyDown', keyCode:'V', modifiers:['control'] });
-  wc.sendInputEvent({ type:'keyUp', keyCode:'V', modifiers:['control'] });
-  emitProgress('粘贴提示词', `已向 ChatGPT 输入框发送 Ctrl+V 粘贴动作（${prompt.length} 个字符）；不核验文本内容。`, 'success', run.cycle);
+  if (!result.ok) {
+    emitProgress('填入验证失败', '内嵌网页未能确认提示词完整写入（' +
+      String(result.actualLength ?? 0) + '/' + String(result.expectedLength ?? prompt.length) +
+      ' 个字符；原因：' + String(result.reason || '未知') + '）。本轮不会提交。', 'warning', run.cycle);
+    return false;
+  }
+
+  emitProgress('填入提示词', '已在 ChatGPT 网页输入框填入并核对固定提示词（' +
+    prompt.length + ' 个字符）；未调用系统级键盘输入。', 'success', run.cycle);
   return true;
 }
 
 async function triggerSubmit(wc, run) {
   throwIfCancelled(run);
   let result = null;
-  try { result = await wc.executeJavaScript(CLICK_SEND_SCRIPT); } catch (error) { result = { error:error.message || String(error) }; }
-  
+  try { result = await wc.executeJavaScript(CLICK_SEND_SCRIPT); }
+  catch (error) { result = { error:error.message || String(error) }; }
+
   if (result?.clicked) {
-    emitProgress('提交动作', `已触发发送按钮（${result.method}）。按要求不检测服务器是否接收，也不检测 GPT 是否开始生成。`, 'success', run.cycle);
-    return;
+    emitProgress('提交动作', '已通过网页 DOM 触发发送按钮（' + result.method +
+      '）。没有向系统前台发送键盘事件。', 'success', run.cycle);
+    return true;
   }
-  wc.focus();
-  wc.sendInputEvent({ type:'keyDown', keyCode:'ENTER' });
-  wc.sendInputEvent({ type:'keyUp', keyCode:'ENTER' });
-  
-  emitProgress('提交动作', '未找到可识别的发送按钮，已发送 Enter 备用提交动作。不检测提交结果。', 'warning', run.cycle);
+
+  emitProgress('提交跳过', '没有找到可识别的网页发送按钮（' +
+    String(result?.method || result?.error || '未知原因') +
+    '）；为保证后台运行不干扰其他软件，本轮不向前台发送 Enter。', 'warning', run.cycle);
+  return false;
 }
 
 async function executeCycle() {
@@ -1032,26 +1090,25 @@ async function executeCycle() {
       await tryEnableThinking(wc, run);
       await waitStep(run, 'Think 设置步骤结束后');
 
-      emitProgress('粘贴提示词', `开始粘贴固定提示词（${scheduler.prompt.length} 个字符）。`, 'info', run.cycle);
+      emitProgress('填入提示词', `开始填入固定提示词（${scheduler.prompt.length} 个字符）。`, 'info', run.cycle);
       let pasted = false;
-      try { pasted = await pastePrompt(wc, scheduler.prompt, run); }
+      try { pasted = await fillPrompt(wc, scheduler.prompt, run); }
       catch (error) {
         if (error.code === 'RUN_CANCELLED') throw error;
-        emitProgress('粘贴提示词', `粘贴动作异常：${error.message || error}；本轮跳过提交。`, 'warning', run.cycle);
+        emitProgress('填入提示词', `填入动作异常：${error.message || error}；本轮跳过提交。`, 'warning', run.cycle);
       }
 
-      await waitStep(run, '提示词粘贴后');
+      await waitStep(run, '提示词填入后');
       if (pasted && wc && !wc.isDestroyed()) {
-        submitAttempted = true;
         await captureAssistantResponseBaseline(wc, run);
         emitProgress('提交动作', '开始触发提交。', 'info', run.cycle);
-        try { await triggerSubmit(wc, run); }
+        try { submitAttempted = await triggerSubmit(wc, run); }
         catch (error) {
           if (error.code === 'RUN_CANCELLED') throw error;
           emitProgress('提交动作', `发送操作异常：${error.message || error}。不核验结果，仍按计划等待下一轮。`, 'warning', run.cycle);
         }
       } else {
-        emitProgress('提交跳过', '本轮没有确认完成输入框聚焦，因此未触发发送；仍按设定等待窗口继续下一轮。', 'warning', run.cycle);
+        emitProgress('提交跳过', '未确认提示词已完整填入，因此未触发发送；仍按设定等待窗口继续下一轮。', 'warning', run.cycle);
       }
     }
   } catch (error) {

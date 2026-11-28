@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.2] - 2026-11-28
+
+### Added / Changed
+- Make the automation minimize-safe: fill the embedded ChatGPT composer through in-page editing APIs, then verify the visible text before allowing submission.
+- Remove foreground window focusing and OS-level Ctrl+V / Enter injection from the automation path. Sending is performed by clicking the embedded page's send button through DOM interaction.
+- If the composer text cannot be verified or the send button cannot be identified, skip the submission instead of risking input into another foreground application.
+- Keep the embedded ChatGPT page's background throttling disabled so its timers and DOM monitoring can continue while the application is minimized.
+
+### Compatibility and verification boundary
+- Existing workspaces, sign-in sessions, proxy settings, timed rotation, GitHub monitoring, and early-rotation triggers remain unchanged.
+- GitHub Actions will run the repository's source-manifest check, unit tests, syntax validation, and Windows x64 NSIS build for this commit. Real ChatGPT composer behavior while minimized still needs acceptance testing on a signed-in Windows machine.
+
 ## [0.3.1] - 2026-11-15 (CI validation pending)
 
 ### Fixed

@@ -63,3 +63,18 @@ test('workspace controls are present in the application header', () => {
   assert.match(preload, /listProfiles/);
   assert.match(preload, /createAndOpenProfile/);
 });
+
+
+test('ChatGPT automation avoids foreground keyboard injection and supports minimization', () => {
+  assert.doesNotMatch(main, /\.sendInputEvent\s*\(/, 'automation must not inject OS-level keyboard events');
+  assert.doesNotMatch(main, /\bwc\.focus\s*\(\s*\)/, 'automation must not focus the embedded view through Electron');
+  assert.match(main, /function fillComposerInPage\(text\)/, 'prompt entry happens inside the web page');
+  assert.match(main, /fillComposerInPage\.toString\(\)/, 'the page-side editor is executed in the embedded ChatGPT page');
+  assert.match(main, /document\.execCommand\('insertText'/, 'contenteditable editing uses an in-page editing transaction');
+  assert.match(main, /backgroundThrottling:\s*false/, 'background page timers must remain unthrottled');
+  assert.match(main, /text-verification-failed/, 'failed prompt verification blocks submission');
+  assert.match(main, /no-send-button/, 'missing send-button discovery has no Enter fallback');
+  assert.match(html, /后台运行/);
+  assert.match(html, /可最小化窗口/);
+  assert.match(html, /关闭主窗口会退出当前工作区/);
+});

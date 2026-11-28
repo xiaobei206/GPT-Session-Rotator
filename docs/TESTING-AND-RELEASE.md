@@ -97,3 +97,15 @@ Perform a clean install/launch test and, for an upgrade test, verify that applic
 - Environment/argument profile selection falls back to the default workspace when invalid.
 - The UI can list/open existing workspaces and create a new independent workspace.
 - Manual Windows acceptance: open two workspaces, sign in to different ChatGPT accounts, set different GitHub repository targets and optional tokens, start both loops, verify their logs/timers continue independently, close one window and confirm the other keeps running.
+
+
+## Minimized background automation acceptance test (v0.3.2)
+
+1. On Windows, install the v0.3.2 NSIS package and sign in to ChatGPT in the default workspace.
+2. Configure a harmless test prompt and start one cycle.
+3. Minimize GPT Session Rotator immediately after starting. Continue using another foreground application; the Rotator must not pull focus, type into that application, or move the system pointer.
+4. Confirm the prompt appears intact in the intended ChatGPT conversation and is submitted through the embedded page's send button.
+5. Confirm the timer and page monitors continue while minimized, then restore the application and inspect the short event log.
+6. If the composer text cannot be verified or the send button is not found, the app must skip that submission instead of sending a system-level Enter key.
+
+This acceptance test requires a real Windows session and a signed-in ChatGPT page; GitHub Actions unit tests and packaging cannot establish that end-to-end browser behavior.
