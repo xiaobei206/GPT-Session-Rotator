@@ -34,13 +34,3 @@ input,select,textarea{background:#0d131c;border:1px solid #344155;border-radius:
 @media(max-width:1350px){header{padding:0 10px}.workspace-tools{gap:4px}.workspace-tools select{max-width:145px}.workspace-tools button{padding:5px 6px}.status{gap:5px;font-size:10px}}
 @media(max-width:1250px){.dashboard{grid-template-columns:minmax(480px,1fr) minmax(360px,.9fr);padding-left:7px;padding-right:7px;gap:6px}.controls,.logs{padding:7px}.proxy input{width:96px}.footnote{font-size:9px}.controls-toolbar{align-items:flex-start}.toolbar-actions{margin-left:auto}}
 @media(max-height:780px){.dashboard{height:330px}.prompt-label+textarea{height:120px;min-height:100px}.controls{padding:7px}.footnote{margin-top:3px}}
-
-
-.workspace-dialog{width:min(420px,calc(100vw - 32px));max-width:calc(100vw - 32px);padding:0;border:1px solid #3a4b63;border-radius:12px;background:#151c27;color:#e8edf5;box-shadow:0 24px 80px #000a}
-.workspace-dialog::backdrop{background:#050910b8;backdrop-filter:blur(3px)}
-.workspace-dialog form{display:flex;flex-direction:column;gap:10px;padding:20px}
-.workspace-dialog h2{margin:0;font-size:16px}
-.workspace-dialog p{margin:0 0 5px;color:#9eacc0;font-size:12px;line-height:1.5}
-.workspace-dialog label{color:#cbd7e6;font-size:12px}
-.workspace-dialog input{width:100%;padding:9px 10px}
-.workspace-dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:7px}

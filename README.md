@@ -1,8 +1,8 @@
 # GPT Session Rotator
 
-**最新版本：v0.3.5，修复“新建工作区”按钮无响应。** 使用应用内输入弹窗创建命名工作区，并等待独立 Electron 进程真正启动后再报告成功。此前的最小化后台运行、多行提示词校验、发送失败重试和工作区设置持久化均保留。
+**最新版本：v0.3.6，修复新建工作区命名窗口被内置浏览器遮挡。** 命名表单现使用绑定主窗口的 Electron 原生模态子窗口，始终显示在 BrowserView 上方；工作区创建和独立进程启动确认保持不变。此前的最小化后台运行、多行提示词校验和发送失败重试均保留。
 
-**v0.3.5 Windows 安装包：** GitHub Actions 构建与发布成功后，可从 [v0.3.5 Release 页面](https://github.com/xiaobei206/GPT-Session-Rotator/releases/tag/v0.3.5) 下载。
+**v0.3.6 Windows 安装包：** GitHub Actions 构建与发布成功后，可从 [v0.3.6 Release 页面](https://github.com/xiaobei206/GPT-Session-Rotator/releases/tag/v0.3.6) 下载。
 
 > 安装包由 GitHub Actions 在 Windows Runner 上构建并通过 Release 发布。当前 EXE 未配置 Authenticode 代码签名；请在 Windows 设备上完成安装和启动验证。
 

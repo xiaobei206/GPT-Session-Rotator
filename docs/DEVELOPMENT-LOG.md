@@ -554,3 +554,15 @@ pm.cmd run dist:win on Windows, and manually test the documented triggers.
 - **Tests:** added a regression test for the in-app dialog, the absence of `window.prompt()`, and asynchronous child-process startup handling. This editing session cannot execute the repository's Node test runner locally; the new push is expected to trigger the Windows GitHub Actions test/syntax/manifest/build workflow. Do not claim those post-change checks until the run completes.
 - **Windows package:** not built locally; Windows x64 NSIS build is delegated to the repository's Actions workflow.
 - **Limitations / next action:** install v0.3.5 on Windows and verify creating two named workspaces, reopening an existing workspace, separate ChatGPT logins/Cookies, and independent settings and automation. Unit tests cannot replace that manual multi-process acceptance test.
+
+
+## 2026-12-05 — v0.3.6 修复工作区命名窗口被 BrowserView 遮挡
+
+- **App version:** 0.3.6.
+- **Intent / user-visible effect:** show the workspace-name form as a true native modal child window above the embedded ChatGPT browser.
+- **Root cause:** v0.3.5 rendered the name form as an HTML `<dialog>` inside the main BrowserWindow. Electron's BrowserView is composited as a native view above that window's web contents, so CSS stacking and the HTML dialog top layer cannot cover it.
+- **Implementation:** add a dedicated `workspace-name.html` / `workspace-name.js` modal BrowserWindow with `parent` and `modal: true`; connect it to the existing profile creation IPC via a narrowly scoped submit/cancel/error bridge in preload. The main process normalizes the submitted name. The prior child-process `spawn` confirmation remains intact.
+- **Files:** `package.json`, `VERSION`, `src/main.cjs`, `src/preload.cjs`, `src/renderer.js`, `src/index.html`, `src/style.css`, `src/workspace-name.html`, `src/workspace-name.js`, `tests/ui-layout.test.cjs`, `CHANGELOG.md`, `README.md`, `docs/SESSION-HANDOFF.md`, `AI_BOOTSTRAP_PROMPT.md`, `START-HERE-NEXT-GPT.rd`, and `SOURCE-MANIFEST.sha256`.
+- **Tests:** added regression assertions for a parented native modal BrowserWindow, IPC validation, and the external name-form page. GitHub Actions must provide the actual test/syntax/manifest/build result; do not report it before the run completes.
+- **Windows package:** not built locally; delegated to the Windows Actions runner.
+- **Limitations / next action:** verify on Windows that the name window stays above the ChatGPT BrowserView, accepts IME/Chinese input, returns focus to the parent after cancel/submit, and still creates isolated workspaces without affecting the existing session.

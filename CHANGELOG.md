@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.6] - 2026-12-05
+
+### Fixed
+- Move new-workspace name entry from an HTML dialog in the main window to a dedicated Electron modal child window. Electron's embedded BrowserView is a native sibling layer and can cover DOM overlays regardless of CSS stacking order.
+- Parent the name window to the current workspace window and set `modal: true`, so the form appears above the embedded ChatGPT browser and blocks interaction with the underlying workspace until submitted or cancelled.
+- Keep input validation in the main process and retain the independent-process launch confirmation introduced in v0.3.5.
+
+### Validation boundary
+- GitHub Actions will verify unit tests, JavaScript syntax, the updated source manifest, and Windows x64 packaging. The modal's actual z-order and focus behavior must still be confirmed in the user's Windows desktop.
+
 ## [0.3.5] - 2026-12-05
 
 ### Fixed

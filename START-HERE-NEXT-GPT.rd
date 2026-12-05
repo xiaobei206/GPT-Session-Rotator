@@ -1,19 +1,20 @@
-> **当前开发状态（2026-12-05）：** 源码版本 v0.3.5，修复“新建工作区”无响应：Electron 不支持 renderer 的 `window.prompt()`，现改为应用内 HTML 输入弹窗，并等待独立进程的 `spawn` 事件后才报告成功。推送后必须核实 Windows Actions、安装包和 v0.3.5 Release；双工作区/双账号实机验收仍待完成。
+> **当前开发状态（2026-12-05）：** 源码版本 v0.3.6。已把工作区命名表单从主窗口 HTML 对话框改为 parent + modal:true 的 Electron 子窗口，避免被原生 BrowserView 遮挡。v0.3.5 仍保留原始“window.prompt 不受 Electron 支持”的根因记录；当前待验收的是 Windows 原生窗口层级、中文输入法和父窗口焦点恢复。
 
-# GPT Session Rotator v0.3.5 — 下一轮 GPT 必读交接指令
+# GPT Session Rotator v0.3.6 — 下一轮 GPT 必读交接指令
 
 > 更新日期：2026-12-05
 > 仓库：https://github.com/xiaobei206/GPT-Session-Rotator
-> 默认分支：`main`
-> 修复前最后确认的正式版本：v0.3.4（2026-11-28）
-> 修复前 main：`0ef0f16100aaac55dead19ef7fe70bd611f97392`
+> 默认分支：main
+> 修复前正式版本：v0.3.5
 
-## 本次工作区故障与修复
+## 本次命名窗口遮挡故障与修复
 
-- 根因已确认：`src/renderer.js` 原先使用 `window.prompt()` 取工作区名称；Electron 不实现 prompt 对话框，返回空结果后直接退出创建流程。
-- 改为应用内 `<dialog>`，支持必填名称、40 字长度限制、取消和确认。
-- 主进程启动新工作区后等待子进程 `spawn` 事件，再向 renderer 返回成功；启动错误通过原有日志反馈。
-- v0.3.5 新 Actions/Release 结果和 Windows 实机多工作区验收须实时核实。
+- 用户已确认 v0.3.5 可创建工作区，但命名 HTML 弹窗被下方 ChatGPT BrowserView 遮挡。
+- 原因：Electron BrowserView 原生视图位于主窗口网页内容之上，HTML 对话框 / CSS z-index 无法覆盖。
+- v0.3.6 使用真正的 Electron 模态子 BrowserWindow，设置 parent: mainWindow、modal: true，窗口本身显示在 BrowserView 上层。
+- 命名表单独立文件为 src/workspace-name.html 和 src/workspace-name.js；受限 IPC 在 src/preload.cjs，主进程使用 normalizeProfileName 校验。
+- v0.3.5 的子进程 spawn 启动确认保持不变。
+- 推送后的 CI / Release 必须实时查证；Windows 实机仍需确认命名窗口可见、中文 IME 正常以及取消/提交后焦点恢复。
 
 ## 每次接手必须做的事
 

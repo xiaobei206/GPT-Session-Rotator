@@ -2,7 +2,7 @@
 
 更新日期：2026-12-05
 
-> **当前源码版本：** v0.3.5，修复“新建工作区”按钮因 Electron 不支持 `window.prompt()` 而无响应的问题；改用应用内 HTML 对话框，并等待独立进程成功触发 `spawn` 后再报告启动成功。最新 Actions 和正式 Release 状态必须以实时记录确认，不得预先宣称通过。
+> **当前源码版本：** v0.3.6，将工作区命名表单改为真正的 Electron 原生模态子窗口。v0.3.5 的 HTML 对话框位于主窗口网页层，会被原生 BrowserView 遮挡，因此虽能创建工作区但命名窗口落在浏览器后面。现使用绑定主窗口的 BrowserWindow({ parent, modal:true }) 显示在浏览器上方，并保留 v0.3.5 的异步子进程启动确认。最新 Actions 和正式 Release 状态必须以实时记录确认，不得预先宣称通过。
 >
 > **故障记录：** 用户运行日志中提示词源长度 760，DOM 回读长度 772，原先严格比较触发 “text-verification-failed”，因此没有点击发送按钮；程序随后错误地把本轮视为完成并按 30 分钟最长等待继续等待。
 >
@@ -26,6 +26,14 @@
 - 新增 UI 回归测试，确保不再使用 `window.prompt()` 并覆盖异步 spawn 结果门禁。
 - 当前最新已确认基线（修复前）：源码/正式版 v0.3.4，main 为 `0ef0f16100aaac55dead19ef7fe70bd611f97392`，Actions run `46098682752` 成功；v0.3.4 Release 已发布。
 - v0.3.5 推送后的 Actions、安装包和 Release 必须重新从 GitHub 实时确认；Windows 多工作区双进程/双账号端到端测试仍待实机验收。
+
+## v0.3.6 命名窗口层级修复（2026-12-05）
+
+- 用户实机确认 v0.3.5 已能创建工作区，但命名窗口被下方 ChatGPT 浏览器遮挡。
+- 根因：HTML 对话框处于主 BrowserWindow 的 renderer layer；Electron BrowserView 是覆盖在 BrowserWindow 网页内容上的原生视图，CSS z-index / top-layer 无法越过 BrowserView。
+- 修复：由主进程创建一个带 parent: mainWindow 和 modal: true 的 Electron BrowserWindow；专用 workspace-name.html/js 负责命名，使用 preload 受限 IPC 提交/取消/展示校验错误。原主窗口不再渲染命名 DOM。
+- 名称在主进程用 normalizeProfileName 校验；成功后仍走原有 profiles 注册和独立 Electron 子进程启动路径。
+- Windows 实机还需确认原生窗口在 BrowserView 上方、中文输入法、取消/提交后的父窗口焦点与双工作区隔离。
 
 # 历史交接记录（仅作背景；以上状态优先）
 

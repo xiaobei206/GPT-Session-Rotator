@@ -9,6 +9,15 @@ contextBridge.exposeInMainWorld('rotator', {
   listProfiles: () => ipcRenderer.invoke('profiles:list'),
   openProfile: profileId => ipcRenderer.invoke('profiles:open', profileId),
   createAndOpenProfile: name => ipcRenderer.invoke('profiles:create-and-open', name),
+  requestWorkspaceName: () => ipcRenderer.invoke('profiles:request-name'),
+  submitWorkspaceName: name => ipcRenderer.send('profiles:name-submit', name),
+  cancelWorkspaceName: () => ipcRenderer.send('profiles:name-cancel'),
+  onWorkspaceNameError: callback => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, message) => callback(message);
+    ipcRenderer.on('profiles:name-error', listener);
+    return () => ipcRenderer.removeListener('profiles:name-error', listener);
+  },
   setGithubRepository: repository => ipcRenderer.invoke('settings:github-repository', repository),
   setGithubQuietThreshold: minutes => ipcRenderer.invoke('settings:github-quiet-threshold', minutes),
   setGithubPollIntervalSeconds: seconds => ipcRenderer.invoke('settings:github-poll-interval', seconds),

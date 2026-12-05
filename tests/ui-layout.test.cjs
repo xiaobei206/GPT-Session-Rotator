@@ -12,6 +12,8 @@ const renderer = fs.readFileSync(path.join(root, 'src', 'renderer.js'), 'utf8');
 const main = fs.readFileSync(path.join(root, 'src', 'main.cjs'), 'utf8');
 const preload = fs.readFileSync(path.join(root, 'src', 'preload.cjs'), 'utf8');
 const settings = fs.readFileSync(path.join(root, 'src', 'settings.cjs'), 'utf8');
+const workspaceNameHtml = fs.readFileSync(path.join(root, 'src', 'workspace-name.html'), 'utf8');
+const workspaceNameScript = fs.readFileSync(path.join(root, 'src', 'workspace-name.js'), 'utf8');
 
 test('start/stop controls stay outside the independently scrollable settings region', () => {
   const toolbarStart = html.indexOf('<div class="controls-toolbar">');
@@ -107,14 +109,19 @@ test('multiline composer verification uses normalized DOM text and failed sends 
 });
 
 
-test('new workspace creation uses an in-app dialog instead of unsupported window.prompt', () => {
-  assert.match(html, /<dialog id="workspaceDialog"/, 'the workspace name dialog should be part of the app UI');
-  assert.match(html, /id="workspaceName"[^>]*maxlength="40"[^>]*required/, 'workspace names must be required and capped at 40 characters');
-  assert.match(renderer, /workspaceDialog\.showModal\(\)/, 'the new-workspace button should open the native HTML dialog');
-  assert.match(renderer, /workspaceDialogForm'\)\.addEventListener\('submit'/, 'submitting the dialog should create the workspace');
-  assert.doesNotMatch(renderer, /window\.prompt\s*\(/, 'Electron does not implement window.prompt()');
-  assert.match(main, /function openProfileProcess\(profileId\) \{[\s\S]*?return new Promise/, 'workspace launch must expose asynchronous process startup');
-  assert.match(main, /child\.once\('spawn'/, 'the main process should confirm the child process actually spawned');
-  assert.match(main, /await openProfileProcess\(profile\.id\)/, 'IPC must wait for process startup before reporting success');
-  assert.match(css, /\.workspace-dialog::backdrop\{/);
+test('workspace name entry uses a native modal window above the embedded BrowserView', () => {
+  assert.doesNotMatch(html, /<dialog id="workspaceDialog"/, 'the main BrowserWindow must not render the name form behind BrowserView');
+  assert.match(main, /function requestWorkspaceName\(parentWindow\)/, 'the main process owns the native name window');
+  assert.match(main, /parent:parentWindow,[\s\S]*?modal:true/, 'the name window must be a modal child of the main window');
+  assert.match(main, /profiles:request-name/, 'the main window can request the native modal');
+  assert.match(main, /profiles:name-submit/, 'the modal can submit its name through an isolated IPC channel');
+  assert.match(preload, /requestWorkspaceName: \(\) => ipcRenderer\.invoke\('profiles:request-name'\)/);
+  assert.match(preload, /submitWorkspaceName: name => ipcRenderer\.send\('profiles:name-submit', name\)/);
+  assert.match(renderer, /await window\.rotator\.requestWorkspaceName\(\)/, 'the create button waits for the native modal result');
+  assert.match(workspaceNameHtml, /id="workspaceName"/);
+  assert.match(workspaceNameScript, /submitWorkspaceName\(name\)/);
+  assert.match(workspaceNameScript, /cancelWorkspaceName\(\)/);
+  assert.match(main, /normalizeProfileName\(requestedName\)/, 'the main process validates the requested name');
+  assert.match(main, /await openProfileProcess\(profile\.id\)/, 'profile creation still waits for the independent process to spawn');
 });
+

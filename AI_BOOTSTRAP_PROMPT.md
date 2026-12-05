@@ -2,12 +2,13 @@
 
 ## Current implementation state
 
-- Current source version: v0.3.5. This patch replaces the unsupported Electron renderer `window.prompt()` call in workspace creation with an in-app HTML dialog.
-- Confirmed pre-fix baseline: main commit `0ef0f16100aaac55dead19ef7fe70bd611f97392`, source/release v0.3.4, Actions run `46098682752` succeeded, and Release v0.3.4 exists.
-- Root cause: Electron does not implement JavaScript `prompt()`; the renderer received an empty result and returned before calling the create-workspace IPC handler.
-- The main process now waits for the child Electron process `spawn` event before returning success; asynchronous spawn errors are surfaced to the current workspace.
-- v0.3.5 post-push test, manifest, syntax, Windows package, and Release results must be checked live. Real Windows workspace creation, reopening, and independent ChatGPT account/session acceptance remain manual.
-- Preserve v0.3.0's one-process-per-workspace model and the default workspace's original userData path and `persist:gpt-session-rotator` partition.
+- Current source version: v0.3.6. The workspace-name form is now a dedicated Electron modal child BrowserWindow, parented to the current main window, so it appears above the embedded native BrowserView.
+- v0.3.5 fixed the original no-op caused by Electron not supporting renderer window.prompt(); the follow-up user acceptance exposed that its HTML dialog was still composited underneath BrowserView.
+- Root cause of the v0.3.6 issue: BrowserView's native layer is above the main BrowserWindow's web contents; CSS z-index and HTML dialog top-layer cannot cover it.
+- New src/workspace-name.html/js uses the existing isolated preload bridge for submit/cancel/validation; main process validates via normalizeProfileName.
+- v0.3.5's asynchronous child-process spawn success confirmation remains unchanged.
+- v0.3.6 Actions, manifest, syntax, Windows package, and Release results must be checked live after push. Real Windows z-order, Chinese IME, focus restoration, and multi-workspace account isolation remain manual acceptance items.
+- Preserve one process per workspace, separate ChatGPT session/userData, and the default workspace's original data paths.
 
 # AI Bootstrap Prompt — GPT Session Rotator
 

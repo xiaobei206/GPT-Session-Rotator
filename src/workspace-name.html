@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>新建工作区</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;font-family:Inter,"Microsoft YaHei",system-ui,sans-serif;background:#151c27;color:#e8edf5}
+body{margin:0;padding:22px}
+form{display:flex;flex-direction:column;gap:11px}
+h1{font-size:17px;margin:0}
+p{font-size:12px;color:#9eacc0;line-height:1.55;margin:0 0 4px}
+label{font-size:12px;color:#cbd7e6}
+input{width:100%;padding:10px;background:#0d131c;border:1px solid #344155;border-radius:6px;color:#e8edf5;font:inherit;outline:none}
+input:focus{border-color:#4c91ff}
+#error{min-height:16px;color:#ff8585;font-size:11px}
+.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:3px}
+button{border:1px solid #354257;border-radius:6px;padding:8px 13px;color:#eaf1fb;background:#202a39;cursor:pointer;font:inherit}
+.primary{background:#2673e8;border-color:#2673e8;font-weight:700}
+button:disabled{opacity:.45;cursor:wait}
+</style>
+</head>
+<body>
+<form id="workspaceNameForm">
+  <h1>新建工作区</h1>
+  <p>每个工作区有独立的 ChatGPT 登录态、设置、GitHub Token 和自动轮换任务。</p>
+  <label for="workspaceName">工作区名称</label>
+  <input id="workspaceName" type="text" maxlength="40" required autocomplete="off" autofocus placeholder="例如：项目二">
+  <div id="error" role="alert"></div>
+  <div class="actions">
+    <button id="cancelButton" type="button">取消</button>
+    <button id="createButton" class="primary" type="submit">创建并打开</button>
+  </div>
+</form>
+<script src="workspace-name.js"></script>
+</body>
+</html>
