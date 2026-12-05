@@ -86,17 +86,5 @@
   </section>
 </main>
 
-<dialog id="workspaceDialog" class="workspace-dialog" aria-labelledby="workspaceDialogTitle">
-  <form id="workspaceDialogForm">
-    <h2 id="workspaceDialogTitle">新建工作区</h2>
-    <p>每个工作区有独立的 ChatGPT 登录态、设置、GitHub Token 和自动轮换任务。</p>
-    <label for="workspaceName">工作区名称</label>
-    <input id="workspaceName" name="workspaceName" type="text" maxlength="40" required autocomplete="off" placeholder="例如：项目二">
-    <div class="workspace-dialog-actions">
-      <button id="workspaceDialogCancel" type="button" class="ghost">取消</button>
-      <button id="createProfileSubmit" type="submit" class="primary">创建并打开</button>
-    </div>
-  </form>
-</dialog>
 <script src="renderer.js"></script>
 </body></html>
