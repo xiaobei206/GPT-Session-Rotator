@@ -10,7 +10,7 @@ const { fetchActiveMainWorkflowRuns, waitForMainActionsToFinish, GITHUB_ACTIONS_
 const { loadGithubRepository, saveGithubRepository, loadGithubPollIntervalSeconds, saveGithubPollIntervalSeconds, loadGithubQuietThresholdMinutes, saveGithubQuietThresholdMinutes, loadAssistantCompletionMarker, saveAssistantCompletionMarker, normalizeGithubToken, loadGithubToken, saveGithubToken, clearGithubToken, DEFAULT_APPLICATION_PREFERENCES, loadApplicationPreferences, saveApplicationPreferences } = require('./settings.cjs');
 const { extractEditableText } = require('./composer-text.cjs');
 
-const VERSION = '0.3.4';
+const VERSION = '0.3.5';
 const PROFILE_ID = parseProfileId(process.argv, process.env);
 const APP_DATA_PATH = app.getPath('appData');
 const DEFAULT_USER_DATA_PATH = app.getPath('userData');
@@ -74,9 +74,22 @@ function getProfileSnapshot() {
 }
 function openProfileProcess(profileId) {
   const args = process.argv.slice(1).filter(argument => typeof argument === 'string' && !argument.startsWith(PROFILE_ARGUMENT_PREFIX));
-  const child = spawn(process.execPath, args, { detached:true, stdio:'ignore', windowsHide:false, env:{ ...process.env, [PROFILE_ENVIRONMENT_VARIABLE]:profileId } });
-  child.once('error', error => emitProgress('工作区启动失败', '无法打开工作区：' + (error.message || error), 'error', scheduler.cycle));
-  child.unref();
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, args, {
+      detached:true,
+      stdio:'ignore',
+      windowsHide:false,
+      env:{ ...process.env, [PROFILE_ENVIRONMENT_VARIABLE]:profileId }
+    });
+    child.once('error', error => {
+      emitProgress('工作区启动失败', '无法打开工作区：' + (error.message || error), 'error', scheduler.cycle);
+      reject(error);
+    });
+    child.once('spawn', () => {
+      child.unref();
+      resolve();
+    });
+  });
 }
 function loadStats() {
   statsPath = path.join(app.getPath('userData'), 'stats.json');
@@ -1250,14 +1263,18 @@ ipcMain.handle('profiles:open', async (_event, requestedId) => {
   const profile = getProfile(loadProfiles(PROFILE_REGISTRY_PATH), requestedId);
   if (!profile) return { ok:false, reason:'找不到这个工作区。' };
   if (profile.id === PROFILE_ID) return { ok:true, current:true, profile };
-  try { openProfileProcess(profile.id); return { ok:true, current:false, profile }; }
-  catch (error) { return { ok:false, reason:error.message || String(error) }; }
+  try {
+    await openProfileProcess(profile.id);
+    return { ok:true, current:false, profile };
+  } catch (error) {
+    return { ok:false, reason:error.message || String(error) };
+  }
 });
 ipcMain.handle('profiles:create-and-open', async (_event, requestedName) => {
   try {
     const profile = createProfile(PROFILE_REGISTRY_PATH, requestedName);
-    openProfileProcess(profile.id);
-    emitProgress('已创建独立工作区', '工作区“' + profile.name + '”已创建并在新窗口启动；ChatGPT 登录态、GitHub 仓库和 Token 均与当前工作区隔离。', 'success', scheduler.cycle);
+    await openProfileProcess(profile.id);
+    emitProgress('已创建独立工作区', '工作区“' + profile.name + '”已创建并成功启动新进程；ChatGPT 登录态、GitHub 仓库和 Token 均与当前工作区隔离。', 'success', scheduler.cycle);
     return { ok:true, profile };
   } catch (error) { return { ok:false, reason:error.message || String(error) }; }
 });
@@ -1290,7 +1307,7 @@ ipcMain.handle('automation:start', async (_event, options) => {
   scheduler.pendingGithubRotation = null;
   scheduler.running = true;
   scheduler.nextRunAt = null;
-  emitProgress('启动运行', `0.3.4 固定流程：先检查 ${githubRepository}/main 是否有排队/运行中的 Actions（每${Math.round(GITHUB_ACTIONS_STARTUP_POLL_INTERVAL_MS / 1000)}秒复查，最多等待${Math.round(scheduler.intervalMs / 60000)}分钟，停止按钮可取消，超时后继续）；门禁放行后新建对话→等待30秒→展开侧边栏→Think最多3次（第一次失败刷新当前对话，等待30秒；第二次失败等待30秒；仍失败继续）→等待20秒→网页内填入提示词并校验→等待20秒→通过网页按钮提交→最长人工等待${Math.round(scheduler.intervalMs / 60000)}分钟（GitHub main 每${Math.round(githubPollIntervalMs / 1000)}秒检查，新提交静默满${Math.round(githubQuietThresholdMs / 60_000)}分钟可提前轮换；主内容区域红字/红框提示（包括滚动区）连续5秒确认后提前轮换；助手新回复回显“${assistantCompletionMarker || '（已关闭）'}”且生成结束后提前轮换）。`, 'success', 0);
+  emitProgress('启动运行', `0.3.5 固定流程：先检查 ${githubRepository}/main 是否有排队/运行中的 Actions（每${Math.round(GITHUB_ACTIONS_STARTUP_POLL_INTERVAL_MS / 1000)}秒复查，最多等待${Math.round(scheduler.intervalMs / 60000)}分钟，停止按钮可取消，超时后继续）；门禁放行后新建对话→等待30秒→展开侧边栏→Think最多3次（第一次失败刷新当前对话，等待30秒；第二次失败等待30秒；仍失败继续）→等待20秒→网页内填入提示词并校验→等待20秒→通过网页按钮提交→最长人工等待${Math.round(scheduler.intervalMs / 60000)}分钟（GitHub main 每${Math.round(githubPollIntervalMs / 1000)}秒检查，新提交静默满${Math.round(githubQuietThresholdMs / 60_000)}分钟可提前轮换；主内容区域红字/红框提示（包括滚动区）连续5秒确认后提前轮换；助手新回复回显“${assistantCompletionMarker || '（已关闭）'}”且生成结束后提前轮换）。`, 'success', 0);
   startAutomationAfterActionsGate(scheduler.githubMonitorState, scheduler.intervalMs);
   return { ok:true };
 });

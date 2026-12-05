@@ -1,27 +1,19 @@
-> **当前开发状态（2026-11-15）：** v0.3.1 的测试、语法检查和 Windows 安装包构建已通过 Actions run `43627584789`。本次 `[release]` 提交将触发正式 Release；需继续核实最终 tag 和安装包资产。
+> **当前开发状态（2026-12-05）：** 源码版本 v0.3.5，修复“新建工作区”无响应：Electron 不支持 renderer 的 `window.prompt()`，现改为应用内 HTML 输入弹窗，并等待独立进程的 `spawn` 事件后才报告成功。推送后必须核实 Windows Actions、安装包和 v0.3.5 Release；双工作区/双账号实机验收仍待完成。
 
-# GPT Session Rotator v0.3.1 — 下一轮 GPT 必读交接指令
+# GPT Session Rotator v0.3.5 — 下一轮 GPT 必读交接指令
 
-> 更新日期：2026-11-09
+> 更新日期：2026-12-05
 > 仓库：https://github.com/xiaobei206/GPT-Session-Rotator
 > 默认分支：`main`
-> 源码版本：`0.3.1`
-> 最新已确认正式安装包：请以最新 Releases 和 Actions 的实际状态为准。
+> 修复前最后确认的正式版本：v0.3.4（2026-11-28）
+> 修复前 main：`0ef0f16100aaac55dead19ef7fe70bd611f97392`
 
-> **接手规则：** 先检查远程 `main`、最新 Actions 与 Releases，再读本文件后续历史背景。不要把旧版本交接信息当作实时状态。
+## 本次工作区故障与修复
 
-## 当前状态
-
-- v0.3.0 多工作区实现已正式发布：顶部可以新建/重新打开命名工作区；每个工作区运行独立进程并隔离 ChatGPT 持久化 session、userData、GitHub 仓库、加密 Token、统计和轮换调度器。
-- 默认工作区沿用原有 data 路径与 browser partition，以保留旧登录状态；新建工作区需另行登录 ChatGPT。
-- v0.3.1 的代码验证 Actions run 43627584789 成功。双账号/双仓库人工 E2E 仍需在 Windows 实机确认。
-
-## 当前状态
-
-- v0.2.4 已正式发布。可编辑仓库默认 `Arlene206/padavan-4.4-2`；Enter/失焦即验证、持久化和热切换。CI run `42549434934` 的 Release job 成功；资产摘要见 README、CHANGELOG 和开发日志。
-- 设置面板布局：独立滚动区 + 固定主操作栏；提示词输入框默认 140px 高、可调整，工具栏提供“提示词”快捷按钮。
-- 真实用户桌面分辨率/缩放下的目视验收仍待反馈。
-- 项目规则、源代码和以往事故记录见下方原有接手清单及 `docs/DEVELOPMENT-LOG.md`。
+- 根因已确认：`src/renderer.js` 原先使用 `window.prompt()` 取工作区名称；Electron 不实现 prompt 对话框，返回空结果后直接退出创建流程。
+- 改为应用内 `<dialog>`，支持必填名称、40 字长度限制、取消和确认。
+- 主进程启动新工作区后等待子进程 `spawn` 事件，再向 renderer 返回成功；启动错误通过原有日志反馈。
+- v0.3.5 新 Actions/Release 结果和 Windows 实机多工作区验收须实时核实。
 
 ## 每次接手必须做的事
 

@@ -2,11 +2,11 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GPT Session Rotator 0.3.4</title><link rel="stylesheet" href="style.css">
+<title>GPT Session Rotator 0.3.5</title><link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <div class="brand"><div class="logo">G</div><div><h1>GPT Session Rotator <span>0.3.4</span></h1><p>后台运行 · GitHub 静默提前轮换 · 对话满载提前轮换</p></div></div>
+  <div class="brand"><div class="logo">G</div><div><h1>GPT Session Rotator <span>0.3.5</span></h1><p>后台运行 · GitHub 静默提前轮换 · 对话满载提前轮换</p></div></div>
   <div class="workspace-tools">
     <span class="workspace-label">当前工作区</span><strong id="currentProfileName">默认工作区</strong>
     <select id="openProfileSelect" aria-label="打开其他工作区"><option value="">打开其他工作区…</option></select>
@@ -85,5 +85,18 @@
     <div class="log-table-wrap"><table><thead><tr><th>时间</th><th>本次 / 累计</th><th>事件</th><th>详情</th></tr></thead><tbody id="logBody"></tbody></table></div>
   </section>
 </main>
+
+<dialog id="workspaceDialog" class="workspace-dialog" aria-labelledby="workspaceDialogTitle">
+  <form id="workspaceDialogForm">
+    <h2 id="workspaceDialogTitle">新建工作区</h2>
+    <p>每个工作区有独立的 ChatGPT 登录态、设置、GitHub Token 和自动轮换任务。</p>
+    <label for="workspaceName">工作区名称</label>
+    <input id="workspaceName" name="workspaceName" type="text" maxlength="40" required autocomplete="off" placeholder="例如：项目二">
+    <div class="workspace-dialog-actions">
+      <button id="workspaceDialogCancel" type="button" class="ghost">取消</button>
+      <button id="createProfileSubmit" type="submit" class="primary">创建并打开</button>
+    </div>
+  </form>
+</dialog>
 <script src="renderer.js"></script>
 </body></html>

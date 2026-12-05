@@ -21,10 +21,39 @@ $('openProfileSelect').addEventListener('change', async event => {
   try { const result = await window.rotator.openProfile(profileId); if (!result?.ok) throw new Error(result?.reason || '无法打开工作区。'); log('已打开独立工作区', '“' + result.profile.name + '”已在新窗口启动；当前工作区继续独立运行。', 'event-ok'); }
   catch (error) { log('工作区打开失败', error.message || String(error), 'event-error'); }
 });
-$('newProfileBtn').addEventListener('click', async () => {
-  const requestedName = window.prompt('请输入新工作区名称（例如：项目二）', '新项目'); if (requestedName === null) return;
-  try { const result = await window.rotator.createAndOpenProfile(requestedName); if (!result?.ok) throw new Error(result?.reason || '无法创建工作区。'); await refreshProfiles(); log('已创建独立工作区', '“' + result.profile.name + '”已在新窗口启动。请在新窗口登录对应的 ChatGPT 账号，并设置该项目的 GitHub 仓库和 Token。', 'event-ok'); }
-  catch (error) { log('工作区创建失败', error.message || String(error), 'event-error'); }
+const workspaceDialog = $('workspaceDialog');
+const workspaceNameInput = $('workspaceName');
+$('newProfileBtn').addEventListener('click', () => {
+  workspaceNameInput.value = '';
+  workspaceNameInput.setCustomValidity('');
+  workspaceDialog.showModal();
+  workspaceNameInput.focus();
+});
+$('workspaceDialogCancel').addEventListener('click', () => workspaceDialog.close());
+workspaceNameInput.addEventListener('input', () => workspaceNameInput.setCustomValidity(''));
+$('workspaceDialogForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const requestedName = workspaceNameInput.value.trim();
+  if (!requestedName) {
+    workspaceNameInput.setCustomValidity('请输入工作区名称。');
+    workspaceNameInput.reportValidity();
+    return;
+  }
+  workspaceNameInput.setCustomValidity('');
+  const submitButton = $('createProfileSubmit');
+  submitButton.disabled = true;
+  try {
+    const result = await window.rotator.createAndOpenProfile(requestedName);
+    if (!result?.ok) throw new Error(result?.reason || '无法创建工作区。');
+    workspaceDialog.close();
+    await refreshProfiles();
+    log('已创建独立工作区', '“' + result.profile.name + '”已在新窗口启动。请在新窗口登录对应的 ChatGPT 账号，并设置该项目的 GitHub 仓库和 Token。', 'event-ok');
+  } catch (error) {
+    await refreshProfiles().catch(() => {});
+    log('工作区创建失败', error.message || String(error), 'event-error');
+  } finally {
+    submitButton.disabled = false;
+  }
 });
 
 function timestamp(d = new Date()) {

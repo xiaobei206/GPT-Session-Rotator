@@ -105,3 +105,16 @@ test('multiline composer verification uses normalized DOM text and failed sends 
   assert.match(main, /发送失败重试/, 'the user is notified that the app will retry');
   assert.match(main, /cycleWaitMs/, 'the wait scheduler uses the failed-send retry interval');
 });
+
+
+test('new workspace creation uses an in-app dialog instead of unsupported window.prompt', () => {
+  assert.match(html, /<dialog id="workspaceDialog"/, 'the workspace name dialog should be part of the app UI');
+  assert.match(html, /id="workspaceName"[^>]*maxlength="40"[^>]*required/, 'workspace names must be required and capped at 40 characters');
+  assert.match(renderer, /workspaceDialog\.showModal\(\)/, 'the new-workspace button should open the native HTML dialog');
+  assert.match(renderer, /workspaceDialogForm'\)\.addEventListener\('submit'/, 'submitting the dialog should create the workspace');
+  assert.doesNotMatch(renderer, /window\.prompt\s*\(/, 'Electron does not implement window.prompt()');
+  assert.match(main, /function openProfileProcess\(profileId\) \{[\s\S]*?return new Promise/, 'workspace launch must expose asynchronous process startup');
+  assert.match(main, /child\.once\('spawn'/, 'the main process should confirm the child process actually spawned');
+  assert.match(main, /await openProfileProcess\(profile\.id\)/, 'IPC must wait for process startup before reporting success');
+  assert.match(css, /\.workspace-dialog::backdrop\{/);
+});

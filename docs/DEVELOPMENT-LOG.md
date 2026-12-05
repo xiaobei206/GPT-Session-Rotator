@@ -542,3 +542,15 @@ pm.cmd run dist:win on Windows, and manually test the documented triggers.
 - **Build/tests:** this connector-based edit did not run local Node.js tests or build. Use the new Actions run for actual manifest, unit-test, syntax, NSIS and release results.
 - **Manual acceptance:** on Windows, verify the user's real multiline prompt is submitted intact in the current ChatGPT composer, both when visible and minimized. CI cannot certify the live authenticated website DOM.
 
+
+
+## 2026-12-05 — v0.3.5 修复新建工作区无响应
+
+- **App version:** 0.3.5.
+- **Intent / user-visible effect:** make the header “新建工作区” action open a usable name-entry dialog and launch the selected workspace in its own Electron process.
+- **Root cause:** the renderer called `window.prompt()`; Electron explicitly does not implement the JavaScript prompt dialog, so the call returned no name and the handler exited before invoking `profiles:create-and-open`.
+- **Implementation:** replace the unsupported prompt with a native HTML `<dialog>` in the app UI; validate the required 40-character workspace name; make the main-process launcher await the child process `spawn` event and return asynchronous launch failures to the renderer.
+- **Files:** `package.json`, `VERSION`, `src/main.cjs`, `src/index.html`, `src/renderer.js`, `src/style.css`, `tests/ui-layout.test.cjs`, `CHANGELOG.md`, `README.md`, `docs/SESSION-HANDOFF.md`, `AI_BOOTSTRAP_PROMPT.md`, `START-HERE-NEXT-GPT.rd`, and `SOURCE-MANIFEST.sha256`.
+- **Tests:** added a regression test for the in-app dialog, the absence of `window.prompt()`, and asynchronous child-process startup handling. This editing session cannot execute the repository's Node test runner locally; the new push is expected to trigger the Windows GitHub Actions test/syntax/manifest/build workflow. Do not claim those post-change checks until the run completes.
+- **Windows package:** not built locally; Windows x64 NSIS build is delegated to the repository's Actions workflow.
+- **Limitations / next action:** install v0.3.5 on Windows and verify creating two named workspaces, reopening an existing workspace, separate ChatGPT logins/Cookies, and independent settings and automation. Unit tests cannot replace that manual multi-process acceptance test.

@@ -1,7 +1,7 @@
 {
   "name": "gpt-session-rotator",
-  "version": "0.3.4",
-  "description": "A lightweight ChatGPT browser automation utility with minimize-safe input, multiline prompt verification, persistent per-workspace settings, and timed rotation",
+  "version": "0.3.5",
+  "description": "A lightweight ChatGPT browser automation utility with reliable workspace creation, minimize-safe input, multiline prompt verification, and timed rotation",
   "main": "src/main.cjs",
   "scripts": {
     "start": "electron .",

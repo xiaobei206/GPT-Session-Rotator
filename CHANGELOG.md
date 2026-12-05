@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.5] - 2026-12-05
+
+### Fixed
+- Replace the unsupported Electron renderer `window.prompt()` call used by the “新建工作区” button with an in-app HTML dialog, so the user can enter a workspace name and submit creation.
+- Wait for the new Electron process to emit its `spawn` event before reporting that a workspace was opened; propagate asynchronous launch errors to the existing UI log.
+- Add regression coverage that prevents reintroducing `window.prompt()` in the workspace creation flow.
+
+### Validation boundary
+- GitHub Actions is expected to run the Node test suite, JavaScript syntax checks, source manifest verification, and Windows x64 NSIS packaging for this release. Real Windows multi-workspace launch and account/session isolation still require a local acceptance check.
+
 ## [0.3.4] - 2026-11-28
 
 ### Fixed
