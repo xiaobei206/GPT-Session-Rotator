@@ -2,7 +2,7 @@ const { app, BrowserWindow, BrowserView, ipcMain, session, safeStorage } = requi
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
-const { DEFAULT_PROFILE_ID, DEFAULT_PROFILE_NAME, PROFILE_ENVIRONMENT_VARIABLE, PROFILE_ARGUMENT_PREFIX, parseProfileId, loadProfiles, createProfile, getProfile, resolveProfileUserDataPath, profileSessionPartition } = require('./profile-manager.cjs');
+const { DEFAULT_PROFILE_ID, DEFAULT_PROFILE_NAME, PROFILE_ENVIRONMENT_VARIABLE, PROFILE_ARGUMENT_PREFIX, parseProfileId, loadProfiles, createProfile, normalizeProfileName, getProfile, resolveProfileUserDataPath, profileSessionPartition } = require('./profile-manager.cjs');
 const { analyzeConversationLimitSnapshot, createConversationLimitConfirmationState, observeConversationLimitEvidence, CONVERSATION_LIMIT_SCAN_SCRIPT } = require('./conversation-limit.cjs');
 const { analyzeAssistantCompletionSnapshot, createAssistantCompletionState, observeAssistantCompletion, ASSISTANT_COMPLETION_SCAN_SCRIPT, normalizeAssistantCompletionMarker } = require('./assistant-completion.cjs');
 const { fetchLatestCommit, createGithubMonitorState, observeGithubCommit, DEFAULT_GITHUB_REPOSITORY, normalizeGithubRepository, GITHUB_POLL_INTERVAL_MS, GITHUB_DEFAULT_QUIET_THRESHOLD_MS, normalizeGithubPollIntervalSeconds, normalizeGithubQuietThresholdMinutes } = require('./github-monitor.cjs');
@@ -91,6 +91,70 @@ function openProfileProcess(profileId) {
     });
   });
 }
+function requestWorkspaceName(parentWindow) {
+  if (!parentWindow || parentWindow.isDestroyed()) return Promise.resolve(null);
+  const dialogWindow = new BrowserWindow({
+    parent:parentWindow,
+    modal:true,
+    width:440,
+    height:270,
+    useContentSize:true,
+    show:false,
+    resizable:false,
+    minimizable:false,
+    maximizable:false,
+    fullscreenable:false,
+    autoHideMenuBar:true,
+    title:'新建工作区',
+    backgroundColor:'#151c27',
+    webPreferences:{
+      preload:path.join(__dirname, 'preload.cjs'),
+      contextIsolation:true,
+      nodeIntegration:false,
+      backgroundThrottling:false
+    }
+  });
+  return new Promise((resolve, reject) => {
+    let selectedName = null;
+    let settled = false;
+    const cleanup = () => {
+      ipcMain.removeListener('profiles:name-submit', onSubmit);
+      ipcMain.removeListener('profiles:name-cancel', onCancel);
+    };
+    const finish = error => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (error) reject(error);
+      else resolve(selectedName);
+    };
+    const onSubmit = (event, requestedName) => {
+      if (event.sender !== dialogWindow.webContents) return;
+      const name = normalizeProfileName(requestedName);
+      if (!name) {
+        dialogWindow.webContents.send('profiles:name-error', '工作区名称不能为空，且不能超过 40 个字符。');
+        return;
+      }
+      selectedName = name;
+      dialogWindow.close();
+    };
+    const onCancel = event => {
+      if (event.sender === dialogWindow.webContents) dialogWindow.close();
+    };
+    ipcMain.on('profiles:name-submit', onSubmit);
+    ipcMain.on('profiles:name-cancel', onCancel);
+    dialogWindow.once('closed', () => finish());
+    dialogWindow.once('ready-to-show', () => {
+      dialogWindow.show();
+      dialogWindow.focus();
+    });
+    void dialogWindow.loadFile(path.join(__dirname, 'workspace-name.html')).catch(error => {
+      finish(error);
+      if (!dialogWindow.isDestroyed()) dialogWindow.destroy();
+    });
+  });
+}
+
 function loadStats() {
   statsPath = path.join(app.getPath('userData'), 'stats.json');
   try {
@@ -1258,6 +1322,10 @@ function stopScheduler(reason = '用户停止') {
   emitProgress('已停止', `${reason}；后续轮换已停止。`, 'warning', scheduler.cycle);
 }
 
+ipcMain.handle('profiles:request-name', async event => {
+  const ownerWindow = BrowserWindow.fromWebContents(event.sender);
+  return requestWorkspaceName(ownerWindow);
+});
 ipcMain.handle('profiles:list', async () => getProfileSnapshot());
 ipcMain.handle('profiles:open', async (_event, requestedId) => {
   const profile = getProfile(loadProfiles(PROFILE_REGISTRY_PATH), requestedId);
